@@ -9,6 +9,10 @@ export default function Navbar() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
 
+  if (pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/student') || pathname === '/login' || pathname === '/setup' || pathname === '/change-password') {
+    return null;
+  }
+
   // --- UPDATED: Unified color scheme logic ---
   const navLinkClasses = (path: string) => {
     const isActive = pathname === path;
@@ -42,6 +46,9 @@ export default function Navbar() {
               </Link>
               <Link href="/about" className={navLinkClasses('/about')}>
                 About
+              </Link>
+              <Link href="/login" className={navLinkClasses('/login')}>
+                Login
               </Link>
             </div>
           </div>
@@ -82,6 +89,9 @@ export default function Navbar() {
             </Link>
             <Link href="/about" className={navLinkClasses('/about')} onClick={() => setIsOpen(false)}>
               About
+            </Link>
+            <Link href="/login" className={navLinkClasses('/login')} onClick={() => setIsOpen(false)}>
+              Login
             </Link>
           </div>
         </div>

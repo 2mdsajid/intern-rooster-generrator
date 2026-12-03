@@ -11,9 +11,9 @@ import {
 } from '@dnd-kit/core';
 import {
   arrayMove,
+  rectSortingStrategy,
   SortableContext,
   useSortable,
-  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
@@ -34,16 +34,16 @@ function SortableItem({ id }: { id: string }) {
   };
 
   return (
-    <div ref={setNodeRef} style={style} className="flex items-center bg-white p-3 my-1 rounded-md shadow-sm border touch-manipulation">
+    <div ref={setNodeRef} style={style} className="inline-flex min-w-48 items-center rounded-md border bg-white px-3 py-2 shadow-sm touch-manipulation">
       <div
         {...listeners}
         {...attributes}
-        className="cursor-grab active:cursor-grabbing p-2 text-slate-500 hover:text-slate-700 touch-manipulation select-none"
+        className="cursor-grab select-none p-1 text-slate-500 hover:text-slate-700 active:cursor-grabbing touch-manipulation"
         style={{ touchAction: 'none' }}
       >
         <GripVertical size={20} />
       </div>
-      <span className="ml-3 text-slate-800 flex-1 select-none">{id}</span>
+      <span className="ml-2 select-none whitespace-nowrap text-slate-800">{id}</span>
     </div>
   );
 }
@@ -80,8 +80,8 @@ export default function EditablePriorityList({ items, setItems }: EditablePriori
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={items} strategy={verticalListSortingStrategy}>
-        <div className="space-y-1">
+      <SortableContext items={items} strategy={rectSortingStrategy}>
+        <div className="flex flex-wrap items-start gap-2">
           {items.map(item => <SortableItem key={item} id={item} />)}
         </div>
       </SortableContext>

@@ -1,4 +1,6 @@
-# 🔍 Vercel SQLite Debugging Guide
+# Legacy Vercel SQLite Debugging Guide
+
+> This document is retained for historical reference. The application now uses PostgreSQL through Prisma and is designed to accept Supabase connection URLs from `DATABASE_URL` and `DIRECT_URL`.
 
 You're right that Vercel can work with SQLite through API routes! Let's debug why saving isn't working.
 

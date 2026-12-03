@@ -3,23 +3,33 @@ import { useState, useEffect } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import ScheduleTable from "./ScheduleTable";
 import { exportSchedulesToExcel } from "../../lib/excelGenerator";
+import { exportSchedulesToPdf } from "../../lib/pdfGenerator";
 import type { AllSchedules, DepartmentData, CompleteSchedule } from '@/app/lib/types';
+import type { GeneratorRegion } from '@/app/actions/generator';
+import { parseScheduleCellId } from '@/app/lib/schedule-cell';
+import { splitScheduleIntoBlocks } from '@/app/lib/schedule-blocks';
 
 interface ScheduleResultsProps {
   isLoading: boolean;
   schedules: AllSchedules;
   departmentData: DepartmentData | null;
   masterInternList: string[];
+  saveContext: { region: GeneratorRegion; countryKey: string; startingDate: string; groupStudentIds: number[][]; customPriorities: Record<string, string[]>; saveMode: "create" | "append" | "edit" } | null;
+  onSaved: () => void;
 }
 
-export default function ScheduleResults({ isLoading, schedules, departmentData, masterInternList }: ScheduleResultsProps) {
+export default function ScheduleResults({ isLoading, schedules, departmentData, masterInternList, saveContext, onSaved }: ScheduleResultsProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [editableSchedules, setEditableSchedules] = useState<AllSchedules>({});
+  const [selectedDepartment, setSelectedDepartment] = useState('');
 
   useEffect(() => {
     // Deep copy to prevent state mutation issues
     setEditableSchedules(JSON.parse(JSON.stringify(schedules)));
+    const departmentNames = Object.keys(schedules);
+    setSelectedDepartment((current) => departmentNames.includes(current) ? current : (departmentNames[0] ?? ''));
+    setSaveMessage('');
   }, [schedules]);
 
   const sensors = useSensors(useSensor(PointerSensor));
@@ -32,10 +42,11 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
     if (over && active.data.current) {
       const fromCellId = active.data.current.cellId as string;
       const toCellId = over.id as string;
-      const internId = active.id as string;
+      const internName = active.data.current.internName as string;
+      const internIndex = active.data.current.internIndex as number;
 
       if (fromCellId !== toCellId) {
-        handleInternMove(deptName, internId, fromCellId, toCellId);
+        handleInternMove(deptName, internName, internIndex, fromCellId, toCellId);
       }
     }
   };
@@ -49,13 +60,11 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
   };
 
   // Logic to move an intern from one cell to another
-  const handleInternMove = (deptName: string, internId: string, fromCellId: string, toCellId: string) => {
+  const handleInternMove = (deptName: string, internName: string, internIndex: number, fromCellId: string, toCellId: string) => {
     updateScheduleForDept(deptName, currentSchedule => {
       const newSchedule = JSON.parse(JSON.stringify(currentSchedule));
-      const [fromWeek, fromSubunit] = fromCellId.split('-');
-      const [toWeek, toSubunit] = toCellId.split('-');
-      const [, , , internName, internIndexStr] = internId.split('-');
-      const internIndex = parseInt(internIndexStr, 10);
+      const [fromWeek, fromSubunit] = parseScheduleCellId(fromCellId);
+      const [toWeek, toSubunit] = parseScheduleCellId(toCellId);
 
       // Add to destination
       if (!newSchedule[toWeek][toSubunit]) newSchedule[toWeek][toSubunit] = [];
@@ -69,12 +78,10 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
   };
 
   // Logic to remove an intern from a cell
-  const handleInternRemove = (deptName: string, internId: string, fromCellId: string) => {
+  const handleInternRemove = (deptName: string, _internName: string, internIndex: number, fromCellId: string) => {
     updateScheduleForDept(deptName, currentSchedule => {
       const newSchedule = JSON.parse(JSON.stringify(currentSchedule));
-      const [fromWeek, fromSubunit] = fromCellId.split('-');
-      const [, , , internName, internIndexStr] = internId.split('-');
-      const internIndex = parseInt(internIndexStr, 10);
+      const [fromWeek, fromSubunit] = parseScheduleCellId(fromCellId);
 
       newSchedule[fromWeek][fromSubunit].splice(internIndex, 1);
       return newSchedule;
@@ -85,7 +92,7 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
   const handleInternAdd = (deptName: string, internName: string, toCellId: string) => {
     updateScheduleForDept(deptName, currentSchedule => {
       const newSchedule = JSON.parse(JSON.stringify(currentSchedule));
-      const [toWeek, toSubunit] = toCellId.split('-');
+      const [toWeek, toSubunit] = parseScheduleCellId(toCellId);
 
       if (!newSchedule[toWeek][toSubunit]) newSchedule[toWeek][toSubunit] = [];
       newSchedule[toWeek][toSubunit].push(internName);
@@ -100,20 +107,25 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
     }
   };
 
+  const handlePdfDownload = () => {
+    if (hasData) exportSchedulesToPdf(editableSchedules, departmentData!);
+  };
+
   // Handler for the Save button
   const handleSaveToDb = async () => {
-    if (!hasData) return;
+    if (!hasData || !saveContext) return;
     setIsSaving(true);
     setSaveMessage('');
     try {
-      const response = await fetch('/api/schedule', {
-        method: 'POST',
+      const response = await fetch('/api/v2/schedule', {
+        method: saveContext.saveMode === 'edit' ? 'PUT' : saveContext.saveMode === 'append' ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ schedules: editableSchedules, departmentData }),
+        body: JSON.stringify({ schedules: editableSchedules, departmentData, ...saveContext }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message);
       setSaveMessage(result.message);
+      onSaved();
     } catch (error: any) {
       setSaveMessage(error.message || 'An error occurred.');
     } finally {
@@ -142,47 +154,47 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
 
   return (
     <div className="mt-10">
-      <div className="flex justify-between items-center mb-6 pb-2 border-b-2 border-blue-500">
-        <h1 className="text-3xl font-extrabold text-gray-900">Complete Rotational Schedule</h1>
+      <div className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
+        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Generated roster</p><h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Complete rotational schedule</h1></div>
 
         {/* --- ACTION BUTTONS ARE HERE --- */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSaveToDb}
-            disabled={isSaving}
+            disabled={isSaving || !saveContext}
             className="bg-purple-600 text-white font-bold py-2 px-4 rounded-md hover:bg-purple-700 disabled:bg-gray-400 transition-colors flex items-center gap-2"
           >
-            {isSaving ? 'Saving...' : 'Save to Database'}
+            {isSaving ? 'Saving...' : saveContext?.saveMode === 'edit' ? 'Save Future Changes' : saveContext?.saveMode === 'append' ? 'Add New Students' : 'Save Schedule'}
           </button>
 
           <button
             onClick={handleDownload}
-            className="bg-green-600 text-white font-bold py-2 px-4 rounded-md hover:bg-green-700 transition-colors flex items-center gap-2"
+            className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white transition-colors hover:bg-emerald-700"
           >
             Download Excel
           </button>
+          <button onClick={handlePdfDownload} className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 font-bold text-white transition-colors hover:bg-slate-700">Download PDF</button>
         </div>
       </div>
 
       {saveMessage && <p className="text-center my-2 font-semibold text-purple-700">{saveMessage}</p>}
+      <p className="mb-5 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-950"><strong>{saveContext?.saveMode === 'edit' ? 'Safe edit:' : saveContext?.saveMode === 'append' ? 'New cohort:' : 'Review before saving:'}</strong> {saveContext?.saveMode === 'edit' ? 'Only duties from tomorrow onward will change. Completed duty days and attendance exceptions remain in history.' : saveContext?.saveMode === 'append' ? 'This preview and its Excel export contain only the new students. Saving appends their duties without changing the existing roster.' : 'After the first save, group membership and future postings can still be updated safely.'}</p>
 
-      {departmentData && departmentOrder.map(deptName => (
-        <div key={deptName} className="mb-12">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">{deptName}</h2>
-          <DndContext sensors={sensors} onDragEnd={(e) => handleDragEnd(e, deptName)}>
-            <div className="overflow-x-auto rounded-lg shadow-md border border-gray-200">
-              <ScheduleTable
-                subunits={departmentData[deptName]}
-                scheduleData={editableSchedules[deptName]}
-                masterInternList={masterInternList}
-                onInternMove={(internId, from, to) => handleInternMove(deptName, internId, from, to)}
-                onInternRemove={(internId, from) => handleInternRemove(deptName, internId, from)}
-                onInternAdd={(name, to) => handleInternAdd(deptName, name, to)}
-              />
-            </div>
-          </DndContext>
-        </div>
-      ))}
+      <section className="mb-7 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"><p className="px-2 pb-2 text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Filter by department</p><div className="flex flex-wrap gap-2">{departmentOrder.map((department) => <button key={department} type="button" onClick={() => setSelectedDepartment(department)} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${selectedDepartment === department ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'}`}>{department}</button>)}</div></section>
+
+      {departmentData && selectedDepartment && editableSchedules[selectedDepartment] && <div className="mb-12">
+        <div className="mb-5"><h2 className="text-2xl font-semibold tracking-tight text-slate-950">{selectedDepartment}</h2><p className="mt-1 text-sm text-slate-500">The full year is divided into consecutive three-month blocks.</p></div>
+        <DndContext sensors={sensors} onDragEnd={(event) => handleDragEnd(event, selectedDepartment)}>
+          <div className="space-y-8">{splitScheduleIntoBlocks(editableSchedules[selectedDepartment]).map((block) => <section key={block.index} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-200 bg-gradient-to-r from-blue-50 to-indigo-50 px-5 py-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-600">Block {block.index + 1}</p><h3 className="mt-1 font-semibold text-slate-950">{block.label}</h3></div><div className="overflow-x-auto"><ScheduleTable
+            subunits={departmentData[selectedDepartment]}
+            scheduleData={block.schedule}
+            masterInternList={masterInternList}
+            onInternRemove={(internName, internIndex, from) => handleInternRemove(selectedDepartment, internName, internIndex, from)}
+            onInternAdd={(name, to) => handleInternAdd(selectedDepartment, name, to)}
+            readOnly={false}
+          /></div></section>)}</div>
+        </DndContext>
+      </div>}
     </div>
   );
 }

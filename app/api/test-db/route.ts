@@ -1,11 +1,16 @@
 // app/api/test-db/route.ts
 import { NextResponse } from 'next/server';
 import prisma from '@/app/lib/prisma';
+import { getCurrentUser } from '@/app/lib/auth';
 
 export async function GET() {
+    const user = await getCurrentUser();
+    if (!user || user.role !== 'ADMIN') {
+        return NextResponse.json({ status: 'unauthorized' }, { status: 401 });
+    }
+
     try {
         console.log('Testing database connection...');
-        console.log('DATABASE_URL:', process.env.DATABASE_URL);
 
         await prisma.$connect();
         console.log('Database connected successfully');
@@ -22,7 +27,6 @@ export async function GET() {
                 departments: departmentCount,
                 duties: dutyCount
             },
-            databaseUrl: process.env.DATABASE_URL,
             nodeEnv: process.env.NODE_ENV
         });
     } catch (error) {
@@ -30,7 +34,6 @@ export async function GET() {
         return NextResponse.json({
             status: 'error',
             error: error instanceof Error ? error.message : 'Unknown error',
-            databaseUrl: process.env.DATABASE_URL,
             nodeEnv: process.env.NODE_ENV
         }, { status: 500 });
     } finally {

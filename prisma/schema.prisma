@@ -5,15 +5,86 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
-// Stores each intern's name uniquely.
+enum UserRole {
+  ADMIN
+  STUDENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  APPROVED_LEAVE
+  SICK_LEAVE
+  LATE
+  HALF_DAY
+  MAKEUP
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeaveType {
+  MEDICAL
+  EMERGENCY
+  ACADEMIC
+  OFFICIAL
+  PERSONAL
+}
+
+model User {
+  id                 String          @id @default(cuid())
+  email              String          @unique
+  passwordHash       String
+  role               UserRole        @default(STUDENT)
+  mustChangePassword Boolean         @default(true)
+  isActive           Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  sessions           Session[]
+  intern             Intern?
+  markedAttendance   Attendance[]    @relation("AttendanceMarker")
+  reviewedLeaves     LeaveRequest[]  @relation("LeaveReviewer")
+  scheduleBatches    ScheduleBatch[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Registration number identifies an intern. Names are intentionally not unique.
 model Intern {
-  id     Int    @id @default(autoincrement())
-  name   String @unique
-  duties Duty[] // An intern can have many duties.
+  id              Int            @id @default(autoincrement())
+  name            String
+  registrationNo  String?        @unique
+  region          String?
+  phone           String?
+  batch           String?
+  rosterGroupTag  String?
+  curriculum      String?
+  joiningDate     DateTime?
+  expectedEndDate DateTime?
+  userId          String?        @unique
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  duties          Duty[] // An intern can have many duties.
+  attendance      Attendance[]
+  leaveRequests   LeaveRequest[]
+
+  @@index([region, rosterGroupTag])
 }
 
 // Stores the main departments like MEDICINE, SURGERY, etc.
@@ -35,15 +106,73 @@ model Subunit {
 // This is the central table, connecting everything.
 // Each record represents one intern's duty in one subunit for one week.
 model Duty {
-  id        Int      @id @default(autoincrement())
-  startDate DateTime
-  endDate   DateTime
-  intern    Intern   @relation(fields: [internId], references: [id])
-  internId  Int
-  subunit   Subunit  @relation(fields: [subunitId], references: [id])
-  subunitId Int
+  id              Int            @id @default(autoincrement())
+  startDate       DateTime
+  endDate         DateTime
+  intern          Intern         @relation(fields: [internId], references: [id])
+  internId        Int
+  subunit         Subunit        @relation(fields: [subunitId], references: [id])
+  subunitId       Int
+  attendance      Attendance[]
+  scheduleBatchId String?
+  scheduleBatch   ScheduleBatch? @relation(fields: [scheduleBatchId], references: [id], onDelete: Restrict)
 
   // --- ADD THIS LINE ---
   // This ensures a duty is unique for an intern in a specific subunit on a specific start date.
   @@unique([internId, subunitId, startDate])
+  @@index([scheduleBatchId])
+}
+
+model ScheduleBatch {
+  id          String   @id @default(cuid())
+  region      String   @unique
+  curriculum  String
+  startDate   DateTime @db.Date
+  groups      Json
+  priorities  Json?
+  lockedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  duties      Duty[]
+
+  @@index([createdById])
+}
+
+model Attendance {
+  id         Int              @id @default(autoincrement())
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  note       String?
+  internId   Int
+  dutyId     Int?
+  markedById String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  intern     Intern           @relation(fields: [internId], references: [id], onDelete: Cascade)
+  duty       Duty?            @relation(fields: [dutyId], references: [id], onDelete: SetNull)
+  markedBy   User             @relation("AttendanceMarker", fields: [markedById], references: [id])
+
+  @@unique([internId, date])
+  @@index([date, status])
+  @@index([dutyId])
+}
+
+model LeaveRequest {
+  id           Int         @id @default(autoincrement())
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  type         LeaveType
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  reviewNote   String?
+  internId     Int
+  reviewedById String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  intern       Intern      @relation(fields: [internId], references: [id], onDelete: Cascade)
+  reviewedBy   User?       @relation("LeaveReviewer", fields: [reviewedById], references: [id])
+
+  @@index([internId, status])
+  @@index([status, startDate])
 }
