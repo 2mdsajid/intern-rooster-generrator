@@ -3,23 +3,25 @@ import DroppableCell from './DroppableCell';
 import InternPill from './InternPill';
 import { useState } from 'react';
 import type { CompleteSchedule } from '@/app/lib/types';
+import { displayRosterMember } from '@/app/lib/roster-member';
+import { createScheduleCellId } from '@/app/lib/schedule-cell';
 
 interface EditableTableProps {
   scheduleData: CompleteSchedule;
   subunits: string[];
   masterInternList: string[];
-  onInternMove: (internId: string, fromCellId: string, toCellId: string) => void;
-  onInternRemove: (internId: string, fromCellId: string) => void;
+  onInternRemove: (internName: string, internIndex: number, fromCellId: string) => void;
   onInternAdd: (internName: string, toCellId: string) => void;
+  readOnly?: boolean;
 }
 
 export default function ScheduleTable({
   scheduleData,
   subunits,
   masterInternList,
-  onInternMove,
   onInternRemove,
   onInternAdd,
+  readOnly = false,
 }: EditableTableProps) {
   const weekRanges = Object.keys(scheduleData);
 
@@ -43,11 +45,12 @@ export default function ScheduleTable({
           <option value="">+ Add Intern</option>
           {masterInternList.map((intern) => (
             <option key={intern} value={intern}>
-              {intern}
+              {displayRosterMember(intern)}
             </option>
           ))}
         </select>
         <button
+          type="button"
           onClick={handleAdd}
           className="text-xs bg-gray-200 rounded px-1 hover:bg-gray-300"
         >
@@ -87,23 +90,25 @@ export default function ScheduleTable({
               {week}
             </td>
             {subunits.map((subunit) => {
-              const cellId = `${week}-${subunit}`;
+              const cellId = createScheduleCellId(week, subunit);
               const internsInCell = scheduleData[week]?.[subunit] || [];
               return (
                 <DroppableCell key={cellId} id={cellId}>
                   {internsInCell.map((internName, internIndex) => {
-                    const internId = `${cellId}-${internName}-${internIndex}`;
+                    const internId = `${cellId}:${internIndex}:${internName}`;
                     return (
                       <InternPill
                         key={internId}
                         id={internId}
                         name={internName}
                         cellId={cellId}
-                        onRemove={() => onInternRemove(internId, cellId)}
+                        internIndex={internIndex}
+                        onRemove={() => onInternRemove(internName, internIndex, cellId)}
+                        readOnly={readOnly}
                       />
                     );
                   })}
-                  <AddInternDropdown cellId={cellId} />
+                  {!readOnly && <AddInternDropdown cellId={cellId} />}
                 </DroppableCell>
               );
             })}

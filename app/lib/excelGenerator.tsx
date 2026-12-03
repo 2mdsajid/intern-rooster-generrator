@@ -1,5 +1,7 @@
 // app/lib/excelGenerator.ts
 import * as XLSX from 'xlsx';
+import { displayRosterMember } from './roster-member';
+import { splitScheduleIntoBlocks } from './schedule-blocks';
 
 // Define the types we'll be working with, matching your other files
 type Schedule = { [key: string]: string[] };
@@ -23,7 +25,7 @@ function formatScheduleForSheet(scheduleData: CompleteSchedule, subunits: string
         
         for (const subunit of subunits) {
             const interns = scheduleData[weekRange][subunit] || [];
-            row[subunit] = interns.join(' & ');
+            row[subunit] = interns.map(displayRosterMember).join('\n');
         }
         return row;
     });
@@ -50,14 +52,29 @@ export function exportSchedulesToExcel(
             const departmentSchedule = schedules[departmentName];
             const subunits = departmentData[departmentName];
 
-            // Format the data into an array of objects
-            const sheetData = formatScheduleForSheet(departmentSchedule, subunits);
-            
-            // Create a new worksheet from the formatted data
-            const worksheet = XLSX.utils.json_to_sheet(sheetData);
-            
-            // Append the worksheet to the workbook, using the department name as the sheet name
-            XLSX.utils.book_append_sheet(workbook, worksheet, departmentName);
+            const rows: (string | number)[][] = [];
+            const merges: XLSX.Range[] = [];
+            const columnCount = subunits.length + 2;
+
+            for (const block of splitScheduleIntoBlocks(departmentSchedule)) {
+                const titleRow = rows.length;
+                rows.push([block.label]);
+                merges.push({ s: { r: titleRow, c: 0 }, e: { r: titleRow, c: columnCount - 1 } });
+                rows.push(['Wk', 'Week', ...subunits]);
+                const formattedRows = formatScheduleForSheet(block.schedule, subunits);
+                for (const row of formattedRows) rows.push(['Wk', 'Week', ...subunits].map((column) => row[column] ?? ''));
+                rows.push([], []);
+            }
+
+            const worksheet = XLSX.utils.aoa_to_sheet(rows);
+            worksheet['!merges'] = merges;
+            worksheet['!cols'] = [
+                { wch: 6 },
+                { wch: 27 },
+                ...subunits.map(() => ({ wch: 24 })),
+            ];
+            worksheet['!rows'] = rows.map((row) => ({ hpt: row.some((cell) => typeof cell === 'string' && cell.includes('\n')) ? 42 : 24 }));
+            XLSX.utils.book_append_sheet(workbook, worksheet, departmentName.slice(0, 31));
         }
     }
 

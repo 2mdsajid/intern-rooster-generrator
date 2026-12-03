@@ -145,3 +145,58 @@ export function generateSchedules({
     }
     return { finalSchedules: allGeneratedSchedules, departmentData };
 }
+
+interface GenerateGroupedSchedulesParams {
+    countryKey: 'nepali' | 'indian' | 'saarc';
+    studentGroups: string[][];
+    startingDate: Date;
+    customPriorities: { [key: string]: string[] };
+}
+
+function mergeDepartmentSchedule(target: CompleteSchedule, incoming: CompleteSchedule, subunits: string[]) {
+    for (const [week, incomingSchedule] of Object.entries(incoming)) {
+        if (!target[week]) {
+            target[week] = Object.fromEntries(subunits.map((subunit) => [subunit, []]));
+        }
+        for (const subunit of subunits) {
+            target[week][subunit] = [...(target[week][subunit] || []), ...(incomingSchedule[subunit] || [])];
+        }
+    }
+}
+
+/**
+ * Generates all four cohort groups at the same time. Each group starts in a
+ * different major department and rotates through the remaining departments.
+ * When a curriculum has fewer than four major departments (currently SAARC),
+ * groups share a starting department and are merged into its subunit rotation.
+ */
+export function generateGroupedSchedules({
+    countryKey,
+    studentGroups,
+    startingDate,
+    customPriorities,
+}: GenerateGroupedSchedulesParams): { finalSchedules: AllSchedules; departmentData: DepartmentData } {
+    const departmentData = getDepartmentDivisions(countryKey);
+    const departmentNames = Object.keys(departmentData);
+    const curriculumDepartments = SCHEDULE_DATA[countryKey].departments;
+    const finalSchedules: AllSchedules = Object.fromEntries(departmentNames.map((name) => [name, {}]));
+
+    studentGroups.forEach((interns, groupIndex) => {
+        if (!interns.length || !departmentNames.length) return;
+        const startIndex = groupIndex % departmentNames.length;
+        const rotationOrder = [...departmentNames.slice(startIndex), ...departmentNames.slice(0, startIndex)];
+        const currentDate = new Date(startingDate);
+
+        for (const departmentName of rotationOrder) {
+            const subunits = departmentData[departmentName];
+            const priority = customPriorities[`${departmentName}_PRIORITY`] || subunits;
+            const initial = generateInitialSchedule(subunits, interns, priority);
+            const durationWeeks = curriculumDepartments.find((department) => department.name === departmentName)?.duration_weeks || 13;
+            const groupedDepartmentSchedule = buildCompleteRotationalSchedule(initial, subunits, durationWeeks, currentDate);
+            mergeDepartmentSchedule(finalSchedules[departmentName], groupedDepartmentSchedule, subunits);
+            currentDate.setDate(currentDate.getDate() + durationWeeks * 7);
+        }
+    });
+
+    return { finalSchedules, departmentData };
+}

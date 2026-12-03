@@ -7,6 +7,8 @@ An advanced, web-based application for generating, managing, and viewing complex
 ## **Features**
 
   * **Automated Schedule Generation**: Creates complex, multi-department rotational schedules based on predefined templates (e.g., Nepali, Indian, SAARC curriculums).
+  * **Regional Four-Group Workflow**: Loads active students from the CMS by region, balances them into Groups A–D, and allows drag-and-drop changes before generation.
+  * **Permanent Regional Lock**: A region can be saved once. Group membership and duties are stored in an immutable schedule batch and repeat saves are rejected by the server.
   * **Interactive Admin Grid**: Admins can manually adjust the generated schedule with an intuitive drag-and-drop interface.
       * Move interns between different dates and subunits.
       * Add interns to a specific duty cell from a master list.
@@ -17,6 +19,12 @@ An advanced, web-based application for generating, managing, and viewing complex
       * **Search by Department**: See all scheduled duties for an entire department.
   * **Autocomplete Suggestions**: The search functionality is enhanced with real-time suggestions fetched from the database, making it faster to find interns and departments.
   * **Excel Export**: Download any generated or edited schedule as a multi-sheet `.xlsx` file, with each department on its own sheet.
+  * **Secure CMS Accounts**: Administrator-created student accounts with temporary passwords, forced password changes, secure sessions, and role-protected areas.
+  * **Student Profiles**: Registration number, region, batch, curriculum, phone, internship dates, rotation timeline, and account controls.
+  * **Daily Department Rosters**: Select a department and date to see every posted intern and record bulk attendance.
+  * **Attendance Progress**: Present, absent, late, half-day, leave, makeup, missed-day, and remaining-day summaries.
+  * **Leave Workflow**: Students submit leave requests; administrators approve or reject them and approved dates flow into attendance.
+  * **CMS Overview**: Today’s postings, attendance gaps, pending requests, department totals, and students grouped by region.
 
 -----
 
@@ -26,7 +34,7 @@ An advanced, web-based application for generating, managing, and viewing complex
   * **Language**: [TypeScript](https://www.typescriptlang.org/)
   * **Styling**: [Tailwind CSS](https://tailwindcss.com/)
   * **Database ORM**: [Prisma](https://www.prisma.io/)
-  * **Database**: [SQLite](https://www.sqlite.org/index.html) (for simple, file-based setup)
+  * **Database**: PostgreSQL (Supabase-compatible)
   * **Drag & Drop**: [dnd-kit](https://dndkit.com/)
   * **Excel Generation**: [SheetJS (xlsx)](https://sheetjs.com/)
 
@@ -80,29 +88,19 @@ Next, install the project dependencies.
 npm install
 ```
 
-### **3. Database Setup**
+### **3. Supabase Database Setup**
 
-This project uses Prisma with a SQLite database, which requires no external database server.
-
-1.  **Check the Schema**: Ensure the `prisma/schema.prisma` file accurately defines your data models (`Intern`, `Department`, `Duty`, etc.).
-
-2.  **Run the Migration**: This command will create the SQLite database file (`dev.db`) and set up all the necessary tables based on your schema.
-
-    ```bash
-    npx prisma migrate dev
-    ```
-
-    If you ever need to start over with a clean database during development, you can run:
+1. Create a Supabase project and copy `.env.example` to `.env`.
+2. Set `DATABASE_URL` to the Supabase transaction pooler URL (normally port 6543).
+3. Set `DIRECT_URL` to the direct Supabase PostgreSQL URL (normally port 5432).
+4. Create the tables and generate Prisma Client:
 
     ```bash
-    npx prisma migrate reset
-    ```
-
-3.  **Generate the Prisma Client**: Ensure your Prisma Client is up-to-date with your schema. This is usually run automatically by `migrate`, but can be run manually if needed.
-
-    ```bash
+    npx prisma db push
     npx prisma generate
     ```
+
+The old migration folders were created for SQLite. For a new Supabase database, use `prisma db push` as shown above instead of deploying those legacy migrations.
 
 ### **4. Running the Application**
 
@@ -116,3 +114,23 @@ The application will be available at `http://localhost:3000`.
 
   * **Public Search Page**: Navigate to `http://localhost:3000/`
   * **Admin Generator Page**: Navigate to `http://localhost:3000/admin`
+
+### **5. First Login**
+
+1. Open `http://localhost:3000/setup` once and create the first administrator.
+2. Sign in and open **Admin → Students**.
+3. Add a student using their name, email, unique registration number, and region.
+4. Copy the generated temporary password and give it to the student.
+5. The student signs in at `/login` and must choose a new password before seeing `/student`.
+
+Authentication, student creation, and password changes use Next.js Server Actions. Login sessions are stored in PostgreSQL using secure HTTP-only cookies. Student directory/profile queries use tagged Next.js caching and are invalidated after student changes.
+
+### **CMS Pages**
+
+* `/admin/dashboard` — today’s operational overview
+* `/admin/students` — create and browse student accounts
+* `/admin/students/[id]` — profile, schedule, attendance, leave, password reset, and account status
+* `/admin/departments` — departments and date-based rosters
+* `/admin/leaves` — pending leave approvals
+* `/student` — the signed-in student’s schedule and progress
+* `/student/leave` — leave request and history
