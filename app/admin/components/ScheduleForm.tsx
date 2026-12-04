@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadRegionalStudents, type GeneratorRegion } from "@/app/actions/generator";
 import { ALL_PRIORITIES, SCHEDULE_DATA } from "@/app/lib/data";
+import { exportGroupsToPdf } from "@/app/lib/pdfGenerator";
 import { createRosterMember } from "@/app/lib/roster-member";
 import EditablePriorityList from "./EditablePriorityList";
 import GroupAssignmentBoard, { type GroupStudent } from "./GroupAssignmentBoard";
@@ -190,7 +191,17 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
       <div className="rounded-lg bg-slate-50 p-8 text-center text-slate-500">Loading regional students...</div>
     ) : (
       <section className="space-y-3">
-        {hasSchedule && <div className="flex justify-end"><button type="button" onClick={editingAssigned ? showNewStudents : showAssignedStudents} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{editingAssigned ? "Back to new students" : "Edit assigned students"}</button></div>}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={groups.flat().length === 0}
+            onClick={() => exportGroupsToPdf({ region, groups, departments })}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Download groups PDF
+          </button>
+          {hasSchedule && <button type="button" onClick={editingAssigned ? showNewStudents : showAssignedStudents} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{editingAssigned ? "Back to new students" : "Edit assigned students"}</button>}
+        </div>
         <GroupAssignmentBoard groups={groups} setGroups={setGroups} unassignedStudents={unassignedStudents} setUnassignedStudents={setUnassignedStudents} departments={departments} />
       </section>
     )}

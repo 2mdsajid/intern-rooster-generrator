@@ -69,3 +69,103 @@ export function exportSchedulesToPdf(schedules: AllSchedules, departmentData: De
 
   document.save(filename);
 }
+
+export type PdfGroupStudent = {
+  name: string;
+  registrationNo: string | null;
+  rosterGroupTag?: string | null;
+};
+
+export function exportGroupsToPdf({
+  region,
+  groups,
+  departments,
+  subtitle,
+}: {
+  region: string;
+  groups: PdfGroupStudent[][];
+  departments: string[];
+  subtitle?: string;
+}) {
+  const document = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = 297;
+  const pageHeight = 210;
+  const marginX = 10;
+  const gap = 4;
+  const colWidth = (pageWidth - marginX * 2 - gap * 3) / 4;
+
+  const regionLabel = region.charAt(0).toUpperCase() + region.slice(1).toLowerCase();
+  const totalStudents = groups.reduce((sum, group) => sum + group.length, 0);
+  const summaryLine =
+    subtitle ??
+    `Total assigned: ${totalStudents} · ${groups.map((group, idx) => `Group ${String.fromCharCode(65 + idx)}: ${group.length}`).join(" · ")}`;
+
+  document.setFillColor(30, 41, 59);
+  document.roundedRect(marginX, 8, pageWidth - marginX * 2, 17, 3, 3, "F");
+  document.setTextColor(255, 255, 255);
+  document.setFont("helvetica", "bold");
+  document.setFontSize(14);
+  document.text(`${regionLabel} Intern Groups`, marginX + 5, 15.5);
+  document.setFont("helvetica", "normal");
+  document.setFontSize(8.5);
+  document.text(summaryLine, marginX + 5, 21.5);
+
+  groups.slice(0, 4).forEach((group, groupIndex) => {
+    document.setPage(1);
+    const colX = marginX + groupIndex * (colWidth + gap);
+    const groupLetter = String.fromCharCode(65 + groupIndex);
+    const startingDepartment = departments[groupIndex % Math.max(departments.length, 1)] ?? "Department";
+    const accent = ACCENTS[groupIndex % ACCENTS.length];
+
+    document.setFillColor(...accent);
+    document.roundedRect(colX, 29, colWidth, 13, 2, 2, "F");
+    document.setTextColor(255, 255, 255);
+    document.setFont("helvetica", "bold");
+    document.setFontSize(10.5);
+    document.text(`Group ${groupLetter}`, colX + 3.5, 34.8);
+    document.text(String(group.length), colX + colWidth - 3.5, 34.8, { align: "right" });
+    document.setFont("helvetica", "normal");
+    document.setFontSize(7.5);
+    document.text(`Starts in ${startingDepartment}`, colX + 3.5, 39.5);
+
+    const body = group.length
+      ? group.map((student, studentIndex) => [studentIndex + 1, student.name])
+      : [[{ content: "No students", colSpan: 2, styles: { halign: "center" as const, textColor: [100, 116, 139] as [number, number, number] } }]];
+
+    autoTable(document, {
+      startY: 43.5,
+      head: [["#", "Student Name"]],
+      body,
+      theme: "grid",
+      tableWidth: colWidth,
+      margin: { left: colX, right: pageWidth - (colX + colWidth), bottom: 12 },
+      styles: {
+        font: "helvetica",
+        fontSize: 8,
+        cellPadding: 1.6,
+        overflow: "linebreak",
+        valign: "middle",
+        lineColor: [220, 226, 235],
+        lineWidth: 0.2,
+        textColor: [30, 41, 59],
+      },
+      headStyles: { fillColor: [241, 245, 249], textColor: [51, 65, 85], fontStyle: "bold", halign: "left" },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 8, halign: "center" },
+        1: { cellWidth: colWidth - 8 },
+      },
+    });
+  });
+
+  const pageCount = document.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    document.setPage(page);
+    document.setFontSize(8);
+    document.setTextColor(100, 116, 139);
+    document.text("Manipal Intern Roster", marginX, pageHeight - 6);
+    document.text(`Page ${page} of ${pageCount}`, pageWidth - marginX, pageHeight - 6, { align: "right" });
+  }
+
+  document.save(`${regionLabel}_Groups.pdf`);
+}
