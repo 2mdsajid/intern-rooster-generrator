@@ -15,6 +15,110 @@ type SaveBody = {
   customPriorities: Record<string, string[]>;
 };
 
+type TxClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+type DutyRow = {
+  startDate: Date;
+  endDate: Date;
+  internId: number;
+  subunitId: number;
+  scheduleBatchId: string;
+};
+
+const TRANSACTION_OPTIONS = { maxWait: 10000, timeout: 30000 };
+
+async function ensureDepartmentsAndSubunits(
+  tx: TxClient,
+  schedules: AllSchedules,
+  departmentData: DepartmentData,
+) {
+  const existingDepartments = await tx.department.findMany();
+  const departmentMap = new Map(existingDepartments.map((d) => [d.name, d]));
+
+  for (const departmentName of Object.keys(schedules)) {
+    if (!departmentMap.has(departmentName)) {
+      const created = await tx.department.create({ data: { name: departmentName } });
+      departmentMap.set(departmentName, created);
+    }
+  }
+
+  const existingSubunits = await tx.subunit.findMany();
+  const subunitKey = (departmentId: number, name: string) => `${departmentId}::${name}`;
+  const subunitMap = new Map(existingSubunits.map((s) => [subunitKey(s.departmentId, s.name), s]));
+
+  const missingSubunits: { name: string; departmentId: number }[] = [];
+  for (const departmentName of Object.keys(schedules)) {
+    const department = departmentMap.get(departmentName)!;
+    for (const subunitName of departmentData[departmentName] || []) {
+      const key = subunitKey(department.id, subunitName);
+      if (!subunitMap.has(key)) {
+        missingSubunits.push({ name: subunitName, departmentId: department.id });
+        subunitMap.set(key, { id: -1, name: subunitName, departmentId: department.id });
+      }
+    }
+  }
+
+  if (missingSubunits.length > 0) {
+    await tx.subunit.createMany({ data: missingSubunits });
+    const refreshedSubunits = await tx.subunit.findMany();
+    subunitMap.clear();
+    for (const s of refreshedSubunits) {
+      subunitMap.set(subunitKey(s.departmentId, s.name), s);
+    }
+  }
+
+  return { departmentMap, subunitMap, subunitKey };
+}
+
+async function saveDutiesInBatch(
+  tx: TxClient,
+  studentIds: number[],
+  dutyRows: DutyRow[],
+  updateExistingEndDate: boolean,
+) {
+  if (!dutyRows.length) return;
+
+  const dutyKey = (internId: number, subunitId: number, startDate: Date) =>
+    `${internId}::${subunitId}::${startDate.getTime()}`;
+  const deduped = new Map<string, DutyRow>();
+  for (const row of dutyRows) {
+    deduped.set(dutyKey(row.internId, row.subunitId, row.startDate), row);
+  }
+
+  const existingDuties = await tx.duty.findMany({
+    where: { internId: { in: studentIds } },
+    select: { id: true, internId: true, subunitId: true, startDate: true },
+  });
+  const existingMap = new Map(
+    existingDuties.map((d) => [dutyKey(d.internId, d.subunitId, d.startDate), d.id]),
+  );
+
+  const toCreate: DutyRow[] = [];
+  const toUpdate: { id: number; endDate: Date; scheduleBatchId: string }[] = [];
+
+  for (const [key, row] of deduped.entries()) {
+    const existingId = existingMap.get(key);
+    if (existingId !== undefined) {
+      toUpdate.push({ id: existingId, endDate: row.endDate, scheduleBatchId: row.scheduleBatchId });
+    } else {
+      toCreate.push(row);
+    }
+  }
+
+  if (toCreate.length > 0) {
+    await tx.duty.createMany({ data: toCreate, skipDuplicates: true });
+  }
+
+  for (const item of toUpdate) {
+    await tx.duty.update({
+      where: { id: item.id },
+      data: updateExistingEndDate
+        ? { endDate: item.endDate, scheduleBatchId: item.scheduleBatchId }
+        : { scheduleBatchId: item.scheduleBatchId },
+    });
+  }
+}
+
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user || user.role !== "ADMIN") return NextResponse.json({ message: "Administrator access is required." }, { status: 401 });
@@ -49,34 +153,31 @@ export async function POST(request: Request) {
         },
       });
 
-      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
-        const department = await tx.department.upsert({ where: { name: departmentName }, update: {}, create: { name: departmentName } });
-        for (const subunitName of body.departmentData[departmentName] || []) {
-          const existing = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
-          if (!existing) await tx.subunit.create({ data: { name: subunitName, departmentId: department.id } });
-        }
+      const { departmentMap, subunitMap, subunitKey } = await ensureDepartmentsAndSubunits(tx, body.schedules, body.departmentData);
+      const dutyRows: DutyRow[] = [];
 
+      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
+        const department = departmentMap.get(departmentName)!;
         for (const [weekRange, weekData] of Object.entries(departmentSchedule)) {
           const [startText, endText] = weekRange.split(" to ");
           const startDate = new Date(startText);
           const endDate = new Date(endText);
+          if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) throw new Error(`Invalid week range: ${weekRange}`);
           for (const [subunitName, internNames] of Object.entries(weekData)) {
-            const subunit = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
+            const subunit = subunitMap.get(subunitKey(department.id, subunitName));
             if (!subunit) continue;
             for (const rosterMember of internNames) {
               const registrationNo = registrationFromRosterMember(rosterMember);
               const intern = studentsByRegistration.get(registrationNo);
               if (!intern) throw new Error(`Registration number ${registrationNo} is not in the selected regional groups.`);
-              await tx.duty.upsert({
-                where: { internId_subunitId_startDate: { internId: intern.id, subunitId: subunit.id, startDate } },
-                update: { scheduleBatchId: batch.id },
-                create: { startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id },
-              });
+              dutyRows.push({ startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id });
             }
           }
         }
       }
-    });
+
+      await saveDutiesInBatch(tx, studentIds, dutyRows, false);
+    }, TRANSACTION_OPTIONS);
 
     for (const tag of ["cms-schedules", "cms-departments", "cms-students", "cms-student", "cms-dashboard"]) revalidateTag(tag);
     return NextResponse.json({ message: `${body.region} schedule saved. Future postings can be edited later without changing completed duties.` });
@@ -121,34 +222,30 @@ export async function PATCH(request: Request) {
 
   try {
     await prisma.$transaction(async (tx) => {
-      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
-        const department = await tx.department.upsert({ where: { name: departmentName }, update: {}, create: { name: departmentName } });
-        for (const subunitName of body.departmentData[departmentName] || []) {
-          const existing = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
-          if (!existing) await tx.subunit.create({ data: { name: subunitName, departmentId: department.id } });
-        }
+      const { departmentMap, subunitMap, subunitKey } = await ensureDepartmentsAndSubunits(tx, body.schedules, body.departmentData);
+      const dutyRows: DutyRow[] = [];
 
+      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
+        const department = departmentMap.get(departmentName)!;
         for (const [weekRange, weekData] of Object.entries(departmentSchedule)) {
           const [startText, endText] = weekRange.split(" to ");
           const startDate = new Date(startText);
           const endDate = new Date(endText);
           if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) throw new Error(`Invalid week range: ${weekRange}`);
           for (const [subunitName, internNames] of Object.entries(weekData)) {
-            const subunit = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
+            const subunit = subunitMap.get(subunitKey(department.id, subunitName));
             if (!subunit) continue;
             for (const rosterMember of internNames) {
               const registrationNo = registrationFromRosterMember(rosterMember);
               const intern = studentsByRegistration.get(registrationNo);
               if (!intern) throw new Error(`Registration number ${registrationNo} is not part of the new cohort.`);
-              await tx.duty.upsert({
-                where: { internId_subunitId_startDate: { internId: intern.id, subunitId: subunit.id, startDate } },
-                update: { endDate, scheduleBatchId: batch.id },
-                create: { startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id },
-              });
+              dutyRows.push({ startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id });
             }
           }
         }
       }
+
+      await saveDutiesInBatch(tx, studentIds, dutyRows, true);
 
       await tx.scheduleBatch.update({
         where: { id: batch.id },
@@ -157,7 +254,7 @@ export async function PATCH(request: Request) {
           lockedAt: new Date(),
         },
       });
-    });
+    }, TRANSACTION_OPTIONS);
 
     for (const tag of ["cms-schedules", "cms-departments", "cms-students", "cms-student", "cms-dashboard"]) revalidateTag(tag);
     return NextResponse.json({ message: `${studentIds.length} new student${studentIds.length === 1 ? "" : "s"} added from the selected start date. The existing roster was unchanged.` });
@@ -224,13 +321,11 @@ export async function PUT(request: Request) {
         });
       }
 
-      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
-        const department = await tx.department.upsert({ where: { name: departmentName }, update: {}, create: { name: departmentName } });
-        for (const subunitName of body.departmentData[departmentName] || []) {
-          const existing = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
-          if (!existing) await tx.subunit.create({ data: { name: subunitName, departmentId: department.id } });
-        }
+      const { departmentMap, subunitMap, subunitKey } = await ensureDepartmentsAndSubunits(tx, body.schedules, body.departmentData);
+      const dutyRows: DutyRow[] = [];
 
+      for (const [departmentName, departmentSchedule] of Object.entries(body.schedules)) {
+        const department = departmentMap.get(departmentName)!;
         for (const [weekRange, weekData] of Object.entries(departmentSchedule)) {
           const [startText, endText] = weekRange.split(" to ");
           const generatedStart = new Date(startText);
@@ -239,21 +334,19 @@ export async function PUT(request: Request) {
           const startDate = generatedStart < effectiveDate ? effectiveDate : generatedStart;
 
           for (const [subunitName, internNames] of Object.entries(weekData)) {
-            const subunit = await tx.subunit.findFirst({ where: { name: subunitName, departmentId: department.id } });
+            const subunit = subunitMap.get(subunitKey(department.id, subunitName));
             if (!subunit) continue;
             for (const rosterMember of internNames) {
               const registrationNo = registrationFromRosterMember(rosterMember);
               const intern = studentsByRegistration.get(registrationNo);
               if (!intern) throw new Error(`Registration number ${registrationNo} is not in the selected regional groups.`);
-              await tx.duty.upsert({
-                where: { internId_subunitId_startDate: { internId: intern.id, subunitId: subunit.id, startDate } },
-                update: { endDate, scheduleBatchId: batch.id },
-                create: { startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id },
-              });
+              dutyRows.push({ startDate, endDate, internId: intern.id, subunitId: subunit.id, scheduleBatchId: batch.id });
             }
           }
         }
       }
+
+      await saveDutiesInBatch(tx, studentIds, dutyRows, true);
 
       if (affectedStudentIds.length) {
         const futureAttendance = await tx.attendance.findMany({
@@ -273,7 +366,7 @@ export async function PUT(request: Request) {
         where: { id: batch.id },
         data: { groups: body.groupStudentIds, priorities: body.customPriorities, curriculum: body.countryKey.toUpperCase(), lockedAt: new Date() },
       });
-    });
+    }, TRANSACTION_OPTIONS);
 
     for (const tag of ["cms-schedules", "cms-departments", "cms-students", "cms-student", "cms-dashboard", "cms-attendance"]) revalidateTag(tag);
     return NextResponse.json({ message: `${body.region} future schedule updated. Duties and attendance through today were preserved.` });
