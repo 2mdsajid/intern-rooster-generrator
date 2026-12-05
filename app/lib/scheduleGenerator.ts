@@ -70,7 +70,8 @@ function buildCompleteRotationalSchedule(
     initialSchedule: Schedule,
     subunitsList: string[], // <-- Use the default list for rotation
     numRotations: number,
-    todayDate: Date
+    todayDate: Date,
+    extraDays = 0
 ): CompleteSchedule {
     const completeSchedule: CompleteSchedule = {};
     let currentSchedule = { ...initialSchedule };
@@ -78,7 +79,8 @@ function buildCompleteRotationalSchedule(
 
     for (let i = 0; i < numRotations; i++) {
         const endDate = new Date(currentStartDate);
-        endDate.setDate(currentStartDate.getDate() + 6);
+        const finalRotationExtraDays = i === numRotations - 1 ? extraDays : 0;
+        endDate.setDate(currentStartDate.getDate() + 6 + finalRotationExtraDays);
         
         const scheduleKey = `${formatFullDate(currentStartDate)} to ${formatFullDate(endDate)}`;
         completeSchedule[scheduleKey] = JSON.parse(JSON.stringify(currentSchedule));
@@ -150,6 +152,7 @@ interface GenerateGroupedSchedulesParams {
     countryKey: 'nepali' | 'indian' | 'saarc';
     studentGroups: string[][];
     startingDate: Date;
+    extraDays?: 0 | 1 | 2 | 3;
     customPriorities: { [key: string]: string[] };
 }
 
@@ -174,6 +177,7 @@ export function generateGroupedSchedules({
     countryKey,
     studentGroups,
     startingDate,
+    extraDays = 0,
     customPriorities,
 }: GenerateGroupedSchedulesParams): { finalSchedules: AllSchedules; departmentData: DepartmentData } {
     const departmentData = getDepartmentDivisions(countryKey);
@@ -187,12 +191,13 @@ export function generateGroupedSchedules({
         const rotationOrder = [...departmentNames.slice(startIndex), ...departmentNames.slice(0, startIndex)];
         const currentDate = new Date(startingDate);
 
-        for (const departmentName of rotationOrder) {
+        for (const [departmentIndex, departmentName] of rotationOrder.entries()) {
             const subunits = departmentData[departmentName];
             const priority = customPriorities[`${departmentName}_PRIORITY`] || subunits;
             const initial = generateInitialSchedule(subunits, interns, priority);
             const durationWeeks = curriculumDepartments.find((department) => department.name === departmentName)?.duration_weeks || 13;
-            const groupedDepartmentSchedule = buildCompleteRotationalSchedule(initial, subunits, durationWeeks, currentDate);
+            const isFinalDepartment = departmentIndex === rotationOrder.length - 1;
+            const groupedDepartmentSchedule = buildCompleteRotationalSchedule(initial, subunits, durationWeeks, currentDate, isFinalDepartment ? extraDays : 0);
             mergeDepartmentSchedule(finalSchedules[departmentName], groupedDepartmentSchedule, subunits);
             currentDate.setDate(currentDate.getDate() + durationWeeks * 7);
         }
