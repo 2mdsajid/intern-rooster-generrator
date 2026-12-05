@@ -15,6 +15,7 @@ export type GeneratorFormData = {
   groupStudentIds: number[][];
   internsList: string[];
   startingDate: Date;
+  extraDays: 0 | 1 | 2 | 3;
   customPriorities: Record<string, string[]>;
   saveMode: "create" | "append" | "edit";
 };
@@ -60,6 +61,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [extraDays, setExtraDays] = useState<GeneratorFormData["extraDays"]>(0);
   const [newCohortStartDate, setNewCohortStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [savedScheduleStartDate, setSavedScheduleStartDate] = useState<string | null>(null);
   const [editablePriorities, setEditablePriorities] = useState<Record<string, string[]>>(() => copyPriorities("nepali"));
@@ -132,6 +134,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
       groupStudentIds: groups.map((group) => group.map((student) => student.id)),
       internsList,
       startingDate: new Date(`${startDate}T00:00:00`),
+      extraDays,
       customPriorities: JSON.parse(JSON.stringify(editablePriorities)),
       saveMode: hasSchedule ? (editingAssigned ? "edit" : "append") : "create",
     });
@@ -166,6 +169,23 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
       <label><span className="mb-1 block text-sm font-medium text-slate-700">Student region</span><select value={region} onChange={(event) => setRegion(event.target.value as GeneratorRegion)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900"><option value="NEPALI">Nepali</option><option value="INDIAN">Indian</option><option value="SAARC">SAARC</option></select></label>
       <label><span className="mb-1 block text-sm font-medium text-slate-700">{hasSchedule && !editingAssigned ? "New students’ first rotation date" : "First rotation date"}</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} required disabled={hasSchedule && editingAssigned} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 disabled:bg-slate-100" /></label>
     </div>
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-700">Additional days after the 52-week roster</legend>
+      <p className="mt-1 text-sm text-slate-500">Extend only the final department posting for each group.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {([0, 1, 2, 3] as const).map((days) => (
+          <button
+            key={days}
+            type="button"
+            aria-pressed={extraDays === days}
+            onClick={() => setExtraDays(days)}
+            className={`rounded-lg border px-4 py-2 text-sm font-semibold transition ${extraDays === days ? "border-blue-600 bg-blue-600 text-white shadow-sm" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+          >
+            {days === 0 ? "No extra days" : `+${days} day${days === 1 ? "" : "s"}`}
+          </button>
+        ))}
+      </div>
+    </fieldset>
     <details className="group rounded-xl border border-slate-200 bg-slate-50">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-bold text-slate-900">
         <span><span className="block">Department posting priorities</span><span className="mt-1 block text-sm font-normal text-slate-600">Set the starting subunit order used when distributing each group.</span></span>
