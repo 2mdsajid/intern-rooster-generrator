@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCachedStudents } from "@/app/lib/cms-data";
 import CreateStudentForm from "./CreateStudentForm";
 import BulkStudentImport from "./BulkStudentImport";
+import DeleteStudentsForm from "./DeleteStudentsForm";
 
 export default async function StudentsPage() {
   const students = await getCachedStudents();
@@ -15,6 +16,7 @@ export default async function StudentsPage() {
         </div>
         <CreateStudentForm />
         <BulkStudentImport />
+        <DeleteStudentsForm />
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-6 py-4"><h2 className="text-xl font-bold text-slate-900">Student directory ({students.length})</h2></div>
           {students.length === 0 ? (
