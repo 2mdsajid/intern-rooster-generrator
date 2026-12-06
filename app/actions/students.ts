@@ -272,3 +272,46 @@ export async function resetStudentPassword(_state: ActionState, formData: FormDa
   ]);
   return { success: "Password reset. Copy this temporary password now.", temporaryPassword };
 }
+
+const DELETE_SCOPES = new Set(["ALL", "ASSIGNED", "UNASSIGNED"]);
+
+export async function deleteStudents(_state: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("ADMIN");
+
+  const scope = text(formData, "scope").toUpperCase();
+  const confirmation = text(formData, "confirmation").toUpperCase();
+  if (!DELETE_SCOPES.has(scope)) return { error: "Select which students you want to delete." };
+  if (confirmation !== "DELETE") return { error: "Type DELETE to confirm this permanent action." };
+
+  const where = scope === "ASSIGNED"
+    ? { userId: { not: null }, duties: { some: {} } }
+    : scope === "UNASSIGNED"
+      ? { userId: { not: null }, duties: { none: {} } }
+      : { userId: { not: null } };
+
+  const students = await prisma.intern.findMany({
+    where,
+    select: { id: true, userId: true },
+  });
+  if (students.length === 0) {
+    return { error: `There are no ${scope === "ALL" ? "" : `${scope.toLowerCase()} `}students to delete.` };
+  }
+
+  const internIds = students.map((student) => student.id);
+  const userIds = students.flatMap((student) => student.userId ? [student.userId] : []);
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.duty.deleteMany({ where: { internId: { in: internIds } } });
+      await tx.intern.deleteMany({ where: { id: { in: internIds } } });
+      await tx.user.deleteMany({ where: { id: { in: userIds }, role: "STUDENT" } });
+    });
+  } catch {
+    return { error: "The students could not be deleted. No changes were made." };
+  }
+
+  for (const tag of ["cms-students", "cms-student", "cms-dashboard", "cms-schedules", "cms-attendance", "cms-leaves"]) {
+    revalidateTag(tag);
+  }
+  return { success: `${students.length} student${students.length === 1 ? "" : "s"} deleted.` };
+}
