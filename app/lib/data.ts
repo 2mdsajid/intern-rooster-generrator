@@ -199,18 +199,13 @@ export const SCHEDULE_DATA = {
           },
           {
             name: "Emergency",
-            weeks: 2,
-            divisions: ["er1", "er2"]
+            weeks: 3,
+            divisions: ["er1", "er2", "er3"]
           },
           {
             name: "Dermatology",
             weeks: 1,
             divisions: ["derma1"]
-          },
-          {
-            name: "Radiology",
-            weeks: 1,
-            divisions: ["radio1"]
           },
           {
             name: "ENT",
@@ -370,7 +365,7 @@ export const NEPALI_PRIORITY = {
 
   ALLIED_PRIORITY: [
     "pedia1", "pedia2", "pedia3", "pedia4",
-    "er1", "er2", "derma1", "radio1",
+    "er1", "er2", "er3", "derma1",
     "ent1", "ent2", "ophtha1", "psych1", "ophtha2"
   ]
 };
@@ -410,7 +405,7 @@ export const INDIAN_PRIORITY = {
 
 
 // ==========================================
-// SAARC PRIORITY — UNCHANGED
+// SAARC PRIORITY
 // ==========================================
 
 export const SAARC_PRIORITY = {
