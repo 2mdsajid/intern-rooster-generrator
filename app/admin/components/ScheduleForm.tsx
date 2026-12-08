@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadRegionalStudents, type GeneratorRegion } from "@/app/actions/generator";
+import {
+  loadRegionalStudents,
+  type GeneratorRegion,
+} from "@/app/actions/generator";
+
 import { ALL_PRIORITIES, SCHEDULE_DATA } from "@/app/lib/data";
 import { exportGroupsToPdf } from "@/app/lib/pdfGenerator";
 import { createRosterMember } from "@/app/lib/roster-member";
+
 import EditablePriorityList from "./EditablePriorityList";
-import GroupAssignmentBoard, { type GroupStudent } from "./GroupAssignmentBoard";
+import GroupAssignmentBoard, {
+  type GroupStudent,
+} from "./GroupAssignmentBoard";
 
 export type GeneratorFormData = {
   countryKey: "nepali" | "indian" | "saarc";
@@ -20,21 +27,62 @@ export type GeneratorFormData = {
   saveMode: "create" | "append" | "edit";
 };
 
-function copyPriorities(countryKey: GeneratorFormData["countryKey"]): Record<string, string[]> {
+// ==========================================
+// COPY DEFAULT PRIORITIES
+// ==========================================
+
+function copyPriorities(
+  countryKey: GeneratorFormData["countryKey"]
+): Record<string, string[]> {
   return JSON.parse(JSON.stringify(ALL_PRIORITIES[countryKey]));
 }
+
+// ==========================================
+// SORT BY REGISTRATION NUMBER
+// ==========================================
+
+function sortStudents(
+  students: GroupStudent[]
+): GroupStudent[] {
+  return [...students].sort((a, b) => {
+    if (!a.registrationNo && !b.registrationNo) {
+      return a.id - b.id;
+    }
+
+    if (!a.registrationNo) return 1;
+    if (!b.registrationNo) return -1;
+
+    return (
+      a.registrationNo.localeCompare(
+        b.registrationNo,
+        undefined,
+        {
+          numeric: true,
+          sensitivity: "base",
+        }
+      ) || a.id - b.id
+    );
+  });
+}
+
+// ==========================================
+// FIXED GROUP ASSIGNMENT
+// ==========================================
 
 function createInitialGroups(students: GroupStudent[]): GroupStudent[][] {
   const groups: GroupStudent[][] = [[], [], [], []];
   const taggedStudents = new Map<string, GroupStudent[]>();
   const untaggedStudents: GroupStudent[] = [];
 
-  // Sort by registration number instead of alphabetical name.
-  const sortedStudents = [...students].sort((a, b) => {
-    if (!a.registrationNo && !b.registrationNo) {
-      return a.id - b.id;
-    }
+  const groupTagMap = new Map<string, number>([
+    ["COHORT-A", 0],
+    ["COHORT-B", 1],
+    ["COHORT-C", 2],
+    ["COHORT-D", 3],
+  ]);
 
+  const sortedStudents = [...students].sort((a, b) => {
+    if (!a.registrationNo && !b.registrationNo) return a.id - b.id;
     if (!a.registrationNo) return 1;
     if (!b.registrationNo) return -1;
 
@@ -48,15 +96,24 @@ function createInitialGroups(students: GroupStudent[]): GroupStudent[][] {
   });
 
   for (const student of sortedStudents) {
-    if (!student.rosterGroupTag) {
+    const tag = student.rosterGroupTag?.trim().toUpperCase();
+
+    if (!tag) {
       untaggedStudents.push(student);
       continue;
     }
 
-    taggedStudents.set(
-      student.rosterGroupTag,
-      [...(taggedStudents.get(student.rosterGroupTag) ?? []), student]
-    );
+    const groupIndex = groupTagMap.get(tag);
+
+    if (groupIndex !== undefined) {
+      groups[groupIndex].push(student);
+      continue;
+    }
+
+    taggedStudents.set(tag, [
+      ...(taggedStudents.get(tag) ?? []),
+      student,
+    ]);
   }
 
   const addToSmallestGroup = (cluster: GroupStudent[]) => {
@@ -80,6 +137,124 @@ function createInitialGroups(students: GroupStudent[]): GroupStudent[][] {
   return groups;
 }
 
+
+// ==========================================
+// STATIC GROUP BOARD
+// ==========================================
+
+function StaticGroupBoard({
+  groups,
+  departments,
+  unassignedStudents,
+}: {
+  groups: GroupStudent[][];
+  departments: string[];
+  unassignedStudents: GroupStudent[];
+}) {
+  return (
+    <div className="space-y-4">
+
+      {unassignedStudents.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <h3 className="font-bold text-amber-900">
+            Unassigned students ({unassignedStudents.length})
+          </h3>
+
+          <p className="mt-1 text-xs text-amber-800">
+            Unlock group editing to assign these students.
+          </p>
+
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {unassignedStudents.map((student) => (
+              <div
+                key={student.id}
+                className="rounded-lg border border-amber-200 bg-white p-3"
+              >
+                <p className="font-semibold text-slate-900">
+                  {student.name}
+                </p>
+
+                <p className="text-xs text-slate-500">
+                  {student.registrationNo ??
+                    "No registration number"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {groups.map((group, groupIndex) => (
+          <section
+            key={groupIndex}
+            className="min-h-72 rounded-xl border border-slate-200 bg-slate-50 p-4"
+          >
+            <div className="mb-4 flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-slate-900">
+                  Group {String.fromCharCode(65 + groupIndex)}
+                </h3>
+
+                <p className="text-xs text-slate-500">
+                  Starts in{" "}
+                  {departments[
+                    groupIndex % Math.max(departments.length, 1)
+                  ] ?? "Department"}
+                </p>
+              </div>
+
+              <span className="rounded-full bg-slate-200 px-2 py-1 text-xs font-bold text-slate-700">
+                {group.length}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {group.map((student, studentIndex) => (
+                <div
+                  key={student.id}
+                  className="rounded-lg border border-slate-200 bg-white p-3"
+                >
+                  <div className="flex items-start gap-2.5">
+
+                    <span className="mt-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-xs font-bold tabular-nums text-slate-600">
+                      {studentIndex + 1}
+                    </span>
+
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">
+                        {student.name}
+                      </p>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <p className="text-xs text-slate-500">
+                          {student.registrationNo ??
+                            "No registration number"}
+                        </p>
+
+                        {student.rosterGroupTag && (
+                          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-700">
+                            {student.rosterGroupTag}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// MAIN SCHEDULE FORM
+// ==========================================
+
 export default function ScheduleForm({
   onSubmit,
   isLoading,
@@ -89,49 +264,101 @@ export default function ScheduleForm({
   isLoading: boolean;
   refreshKey: number;
 }) {
-  const [region, setRegion] = useState<GeneratorRegion>("NEPALI");
-  const [groups, setGroups] = useState<GroupStudent[][]>([[], [], [], []]);
-  const [savedGroups, setSavedGroups] = useState<GroupStudent[][]>([[], [], [], []]);
-  const [newStudentGroups, setNewStudentGroups] = useState<GroupStudent[][]>([[], [], [], []]);
-  const [unassignedStudents, setUnassignedStudents] = useState<GroupStudent[]>([]);
-  const [newUnassignedStudents, setNewUnassignedStudents] = useState<GroupStudent[]>([]);
-  const [savedUnassignedStudents, setSavedUnassignedStudents] = useState<GroupStudent[]>([]);
-  const [loadingStudents, setLoadingStudents] = useState(true);
-  const [hasSchedule, setHasSchedule] = useState(false);
-  const [editingAssigned, setEditingAssigned] = useState(false);
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [region, setRegion] =
+    useState<GeneratorRegion>("NEPALI");
+
+  const [groups, setGroups] =
+    useState<GroupStudent[][]>([[], [], [], []]);
+
+  const [savedGroups, setSavedGroups] =
+    useState<GroupStudent[][]>([[], [], [], []]);
+
+  const [newStudentGroups, setNewStudentGroups] =
+    useState<GroupStudent[][]>([[], [], [], []]);
+
+  const [unassignedStudents, setUnassignedStudents] =
+    useState<GroupStudent[]>([]);
+
+  const [newUnassignedStudents, setNewUnassignedStudents] =
+    useState<GroupStudent[]>([]);
+
+  const [savedUnassignedStudents, setSavedUnassignedStudents] =
+    useState<GroupStudent[]>([]);
+
+  const [loadingStudents, setLoadingStudents] =
+    useState(true);
+
+  const [hasSchedule, setHasSchedule] =
+    useState(false);
+
+  const [editingAssigned, setEditingAssigned] =
+    useState(false);
+
+  // Student group editing is locked by default.
+  const [groupsLocked, setGroupsLocked] =
+    useState(true);
+
+  const [lastSavedAt, setLastSavedAt] =
+    useState<string | null>(null);
+
   const [error, setError] = useState("");
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [extraDays, setExtraDays] = useState<GeneratorFormData["extraDays"]>(0);
-  const [newCohortStartDate, setNewCohortStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [savedScheduleStartDate, setSavedScheduleStartDate] = useState<string | null>(null);
 
-  const [editablePriorities, setEditablePriorities] = useState<Record<string, string[]>>(
-    () => copyPriorities("nepali")
+  const [startDate, setStartDate] = useState(
+    new Date().toISOString().slice(0, 10)
   );
 
-  const [newCohortPriorities, setNewCohortPriorities] = useState<Record<string, string[]>>(
-    () => copyPriorities("nepali")
-  );
+  const [extraDays, setExtraDays] =
+    useState<GeneratorFormData["extraDays"]>(0);
 
-  const [savedSchedulePriorities, setSavedSchedulePriorities] = useState<Record<string, string[]>>(
-    () => copyPriorities("nepali")
-  );
+  const [newCohortStartDate, setNewCohortStartDate] =
+    useState(new Date().toISOString().slice(0, 10));
 
-  const countryKey = region.toLowerCase() as GeneratorFormData["countryKey"];
+  const [savedScheduleStartDate, setSavedScheduleStartDate] =
+    useState<string | null>(null);
+
+  const [editablePriorities, setEditablePriorities] =
+    useState<Record<string, string[]>>(
+      () => copyPriorities("nepali")
+    );
+
+  const [newCohortPriorities, setNewCohortPriorities] =
+    useState<Record<string, string[]>>(
+      () => copyPriorities("nepali")
+    );
+
+  const [savedSchedulePriorities, setSavedSchedulePriorities] =
+    useState<Record<string, string[]>>(
+      () => copyPriorities("nepali")
+    );
+
+  const countryKey =
+    region.toLowerCase() as GeneratorFormData["countryKey"];
 
   const departments = useMemo(
-    () => SCHEDULE_DATA[countryKey].departments.map((department) => department.name),
+    () =>
+      SCHEDULE_DATA[countryKey].departments.map(
+        (department) => department.name
+      ),
     [countryKey]
   );
+
+  // ==========================================
+  // RESET PRIORITIES ON REGION CHANGE
+  // ==========================================
 
   useEffect(() => {
     setEditablePriorities(copyPriorities(countryKey));
   }, [countryKey]);
 
+  // ==========================================
+  // LOAD STUDENTS
+  // ==========================================
+
   useEffect(() => {
     let active = true;
+
     setLoadingStudents(true);
+    setGroupsLocked(true);
     setError("");
 
     loadRegionalStudents(region)
@@ -140,21 +367,30 @@ export default function ScheduleForm({
 
         let balanced: GroupStudent[][] = [[], [], [], []];
 
-        if (result.hasSchedule && result.savedGroupIds?.length === 4) {
+        // Preserve previously saved groups and their order.
+        if (
+          result.hasSchedule &&
+          result.savedGroupIds?.length === 4
+        ) {
           const byId = new Map(
-            result.students.map((student) => [student.id, student])
+            result.students.map((student) => [
+              student.id,
+              student,
+            ])
           );
 
-          result.savedGroupIds.forEach((ids, groupIndex) =>
-            ids.forEach((id) => {
-              const student = byId.get(id);
+          result.savedGroupIds.forEach(
+            (ids, groupIndex) =>
+              ids.forEach((id) => {
+                const student = byId.get(id);
 
-              if (student) {
-                balanced[groupIndex].push(student);
-              }
-            })
+                if (student) {
+                  balanced[groupIndex].push(student);
+                }
+              })
           );
         } else {
+          // Use fixed cohort assignment for new groups.
           balanced = createInitialGroups(result.students);
         }
 
@@ -163,18 +399,22 @@ export default function ScheduleForm({
             result.unassignedStudents
           );
 
-          const defaultPriorities = copyPriorities(countryKey);
+          const defaultPriorities =
+            copyPriorities(countryKey);
 
           const storedPriorities =
             result.savedPriorities ?? defaultPriorities;
 
           setSavedGroups(balanced);
           setSavedUnassignedStudents([]);
+
           setNewStudentGroups(initialNewGroups);
           setNewUnassignedStudents([]);
+
           setSavedSchedulePriorities(storedPriorities);
           setNewCohortPriorities(defaultPriorities);
           setEditablePriorities(defaultPriorities);
+
           setGroups(initialNewGroups);
           setUnassignedStudents([]);
 
@@ -198,7 +438,10 @@ export default function ScheduleForm({
           setStartDate(result.startDate);
         }
 
-        if (!result.hasSchedule && result.savedPriorities) {
+        if (
+          !result.hasSchedule &&
+          result.savedPriorities
+        ) {
           setEditablePriorities(result.savedPriorities);
         }
 
@@ -206,7 +449,10 @@ export default function ScheduleForm({
       })
       .catch(() => {
         if (active) {
-          setError("Could not load students for this region.");
+          setError(
+            "Could not load students for this region."
+          );
+
           setLoadingStudents(false);
         }
       });
@@ -215,6 +461,10 @@ export default function ScheduleForm({
       active = false;
     };
   }, [region, refreshKey, countryKey]);
+
+  // ==========================================
+  // GENERATE SCHEDULE
+  // ==========================================
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -225,36 +475,55 @@ export default function ScheduleForm({
       setError(
         `Add active ${region.toLowerCase()} students before generating.`
       );
+
       return;
     }
 
-    if (students.some((student) => !student.registrationNo)) {
+    if (
+      students.some((student) => !student.registrationNo)
+    ) {
       setError(
         "Every student must have a registration number before generating a roster."
       );
+
       return;
     }
 
+    setError("");
+
     const rosterMember = (student: GroupStudent) =>
-      createRosterMember(student.registrationNo!, student.name);
+      createRosterMember(
+        student.registrationNo!,
+        student.name
+      );
+
+    // Preserve the exact group and student order.
+    // No additional sorting is performed.
 
     const internsList = students.map(rosterMember);
 
     onSubmit({
       countryKey,
       region,
+
       studentGroups: groups.map((group) =>
         group.map(rosterMember)
       ),
+
       groupStudentIds: groups.map((group) =>
         group.map((student) => student.id)
       ),
+
       internsList,
+
       startingDate: new Date(`${startDate}T00:00:00`),
+
       extraDays,
+
       customPriorities: JSON.parse(
         JSON.stringify(editablePriorities)
       ),
+
       saveMode: hasSchedule
         ? editingAssigned
           ? "edit"
@@ -263,12 +532,23 @@ export default function ScheduleForm({
     });
   }
 
+  // ==========================================
+  // SHOW PREVIOUSLY ASSIGNED STUDENTS
+  // ==========================================
+
   function showAssignedStudents() {
-    setNewStudentGroups(groups.map((group) => [...group]));
+    setNewStudentGroups(
+      groups.map((group) => [...group])
+    );
+
     setNewUnassignedStudents([...unassignedStudents]);
     setNewCohortStartDate(startDate);
     setNewCohortPriorities(editablePriorities);
-    setGroups(savedGroups.map((group) => [...group]));
+
+    setGroups(
+      savedGroups.map((group) => [...group])
+    );
+
     setUnassignedStudents([...savedUnassignedStudents]);
     setEditablePriorities(savedSchedulePriorities);
 
@@ -276,19 +556,37 @@ export default function ScheduleForm({
       setStartDate(savedScheduleStartDate);
     }
 
+    setGroupsLocked(true);
     setEditingAssigned(true);
   }
 
+  // ==========================================
+  // SHOW NEW STUDENTS
+  // ==========================================
+
   function showNewStudents() {
-    setSavedGroups(groups.map((group) => [...group]));
+    setSavedGroups(
+      groups.map((group) => [...group])
+    );
+
     setSavedUnassignedStudents([...unassignedStudents]);
     setSavedSchedulePriorities(editablePriorities);
-    setGroups(newStudentGroups.map((group) => [...group]));
+
+    setGroups(
+      newStudentGroups.map((group) => [...group])
+    );
+
     setUnassignedStudents([...newUnassignedStudents]);
     setEditablePriorities(newCohortPriorities);
     setStartDate(newCohortStartDate);
+
+    setGroupsLocked(true);
     setEditingAssigned(false);
   }
+
+  // ==========================================
+  // RENDER
+  // ==========================================
 
   return (
     <form
@@ -305,11 +603,13 @@ export default function ScheduleForm({
         </h2>
 
         <p className="mt-1 text-slate-600">
-          Students are loaded from the CMS. Drag them between groups,
-          or drag an unassigned student into a group, before previewing
-          the schedule.
+          Students are assigned using their cohort tags and
+          ordered by registration number. Unlock group editing
+          to rearrange students manually.
         </p>
       </div>
+
+      {/* REGION AND START DATE */}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label>
@@ -320,7 +620,9 @@ export default function ScheduleForm({
           <select
             value={region}
             onChange={(event) =>
-              setRegion(event.target.value as GeneratorRegion)
+              setRegion(
+                event.target.value as GeneratorRegion
+              )
             }
             className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900"
           >
@@ -340,13 +642,17 @@ export default function ScheduleForm({
           <input
             type="date"
             value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
+            onChange={(event) =>
+              setStartDate(event.target.value)
+            }
             required
             disabled={hasSchedule && editingAssigned}
             className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 disabled:bg-slate-100"
           />
         </label>
       </div>
+
+      {/* ADDITIONAL DAYS */}
 
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">
@@ -378,6 +684,8 @@ export default function ScheduleForm({
         </div>
       </fieldset>
 
+      {/* DEPARTMENT PRIORITIES */}
+
       <details className="group rounded-xl border border-slate-200 bg-slate-50">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-bold text-slate-900">
           <span>
@@ -386,7 +694,8 @@ export default function ScheduleForm({
             </span>
 
             <span className="mt-1 block text-sm font-normal text-slate-600">
-              Set the starting subunit order used when distributing each group.
+              Set the starting subunit order used when
+              distributing each group.
             </span>
           </span>
 
@@ -400,180 +709,15 @@ export default function ScheduleForm({
 
         <div className="space-y-3 border-t border-slate-200 p-4 sm:p-5">
           {departments.map((department) => {
-            const priorityKey = `${department}_PRIORITY`;
-            const items = editablePriorities[priorityKey] ?? [];
+            const priorityKey =
+              `${department}_PRIORITY`;
+
+            const items =
+              editablePriorities[priorityKey] ?? [];
 
             return (
               <details
                 key={department}
                 className="rounded-lg border border-slate-200 bg-white"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-semibold text-slate-800">
-                  <span>{department}</span>
-
-                  <span className="text-sm font-normal text-slate-500">
-                    {items.length} postings · click to reorder
-                  </span>
-                </summary>
-
-                <div className="border-t border-slate-100 p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-slate-600">
-                      Drag items into the required priority order.
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditablePriorities((current) => ({
-                          ...current,
-                          [priorityKey]: [
-                            ...(
-                              ALL_PRIORITIES[countryKey][
-                                priorityKey as keyof typeof ALL_PRIORITIES[typeof countryKey]
-                              ] ?? []
-                            ),
-                          ],
-                        }))
-                      }
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      Reset {department}
-                    </button>
-                  </div>
-
-                  {items.length ? (
-                    <EditablePriorityList
-                      items={items}
-                      setItems={(newOrder) =>
-                        setEditablePriorities((current) => ({
-                          ...current,
-                          [priorityKey]: newOrder,
-                        }))
-                      }
-                    />
-                  ) : (
-                    <p className="text-sm text-amber-700">
-                      No priority list is configured for this department.
-                    </p>
-                  )}
-                </div>
-              </details>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() =>
-              setEditablePriorities(copyPriorities(countryKey))
-            }
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            Reset all priorities
-          </button>
-        </div>
-      </details>
-
-      {hasSchedule && (
-        <div className="rounded-lg border border-blue-300 bg-blue-50 p-4 text-blue-950">
-          <p className="font-bold">
-            {editingAssigned
-              ? "Editing assigned students"
-              : "Creating a separate roster for new students"}
-          </p>
-
-          <p className="mt-1 text-sm">
-            {editingAssigned
-              ? `Changes take effect tomorrow; duties and attendance through today are preserved.${
-                  lastSavedAt
-                    ? ` Last saved on ${new Date(lastSavedAt).toLocaleString()}.`
-                    : ""
-                }`
-              : "Only unassigned students are included. Their rotations begin from the date selected above, and their generated Excel contains only this new cohort."}
-          </p>
-        </div>
-      )}
-
-      {loadingStudents ? (
-        <div className="rounded-lg bg-slate-50 p-8 text-center text-slate-500">
-          Loading regional students...
-        </div>
-      ) : (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={groups.flat().length === 0}
-              onClick={() =>
-                exportGroupsToPdf({
-                  region,
-                  groups,
-                  departments,
-                })
-              }
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Download groups PDF
-            </button>
-
-            {hasSchedule && (
-              <button
-                type="button"
-                onClick={
-                  editingAssigned
-                    ? showNewStudents
-                    : showAssignedStudents
-                }
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                {editingAssigned
-                  ? "Back to new students"
-                  : "Edit assigned students"}
-              </button>
-            )}
-          </div>
-
-          <GroupAssignmentBoard
-            groups={groups}
-            setGroups={setGroups}
-            unassignedStudents={unassignedStudents}
-            setUnassignedStudents={setUnassignedStudents}
-            departments={departments}
-          />
-        </section>
-      )}
-
-      {error && (
-        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-        <p className="text-sm text-slate-500">
-          {groups.flat().length} assigned ·{" "}
-          {unassignedStudents.length} unassigned · Group sizes{" "}
-          {groups.map((group) => group.length).join(" / ")}
-        </p>
-
-        <button
-          type="submit"
-          disabled={
-            isLoading ||
-            loadingStudents ||
-            groups.flat().length === 0
-          }
-          className="rounded-lg bg-blue-600 px-6 py-3 font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
-        >
-          {isLoading
-            ? "Generating..."
-            : hasSchedule
-              ? editingAssigned
-                ? "Preview future schedule changes"
-                : "Generate new-student roster"
-              : "Generate four-group schedule"}
-        </button>
-      </div>
-    </form>
-  );
-          }
+                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 font-semibold tex
