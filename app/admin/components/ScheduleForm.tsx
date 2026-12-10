@@ -28,13 +28,32 @@ function createInitialGroups(students: GroupStudent[]): GroupStudent[][] {
   const groups: GroupStudent[][] = [[], [], [], []];
   const taggedStudents = new Map<string, GroupStudent[]>();
   const untaggedStudents: GroupStudent[] = [];
+  const groupTagMap = new Map<string, number>([
+    ["COHORT-A", 0], ["COHORT-B", 1],
+    ["COHORT-C", 2], ["COHORT-D", 3],
+  ]);
 
-  for (const student of students) {
-    if (!student.rosterGroupTag) {
+  const sortedStudents = [...students].sort((a, b) => {
+    if (!a.registrationNo && !b.registrationNo) return a.id - b.id;
+    if (!a.registrationNo) return 1;
+    if (!b.registrationNo) return -1;
+    return a.registrationNo.localeCompare(b.registrationNo, undefined, {
+      numeric: true, sensitivity: "base",
+    }) || a.id - b.id;
+  });
+
+  for (const student of sortedStudents) {
+    const tag = student.rosterGroupTag?.trim().toUpperCase();
+    if (!tag) {
       untaggedStudents.push(student);
       continue;
     }
-    taggedStudents.set(student.rosterGroupTag, [...(taggedStudents.get(student.rosterGroupTag) ?? []), student]);
+    const groupIndex = groupTagMap.get(tag);
+    if (groupIndex !== undefined) {
+      groups[groupIndex].push(student);
+      continue;
+    }
+    taggedStudents.set(tag, [...(taggedStudents.get(tag) ?? []), student]);
   }
 
   const addToSmallestGroup = (cluster: GroupStudent[]) => {
