@@ -31,7 +31,7 @@ export default function DashboardSidebar({ role, email }: { role: Role; email: s
 
   const SidebarContent = () => <>
     <div className={`flex h-20 items-center border-b border-slate-800 px-4 ${collapsed ? "justify-center" : "justify-between"}`}>
-      {!collapsed && <Link href={role === "ADMIN" ? "/admin/dashboard" : "/student"} className="animate-fade-in"><p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">Manipal</p><p className="mt-1 font-bold text-white">Intern Roster</p></Link>}
+      {!collapsed && <Link href="/" className="animate-fade-in"><p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">Manipal</p><p className="mt-1 font-bold text-white">Intern Roster</p></Link>}
       <button onClick={() => setCollapsed((value) => !value)} className="hidden rounded-lg p-2 text-slate-400 transition hover:bg-slate-800 hover:text-white lg:block" aria-label="Toggle sidebar">{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button>
       <button onClick={() => setMobileOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden" aria-label="Close menu"><X size={21} /></button>
     </div>
@@ -50,7 +50,7 @@ export default function DashboardSidebar({ role, email }: { role: Role; email: s
   </>;
 
   return <>
-    <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:hidden"><div><p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Manipal</p><p className="font-bold text-slate-900">Intern Roster</p></div><button onClick={() => setMobileOpen(true)} className="rounded-lg border border-slate-200 p-2 text-slate-700" aria-label="Open menu"><Menu size={22} /></button></header>
+    <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur lg:hidden"><Link href="/"><p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Manipal</p><p className="font-bold text-slate-900">Intern Roster</p></Link><button onClick={() => setMobileOpen(true)} className="rounded-lg border border-slate-200 p-2 text-slate-700" aria-label="Open menu"><Menu size={22} /></button></header>
     {mobileOpen && <button className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu overlay" />}
     <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 transition-transform duration-300 lg:sticky lg:top-0 lg:z-30 lg:h-screen lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${collapsed ? "lg:w-20" : "lg:w-72"}`}><SidebarContent /></aside>
   </>;

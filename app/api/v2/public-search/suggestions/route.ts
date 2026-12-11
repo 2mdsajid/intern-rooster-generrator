@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/app/lib/prisma";
+import { getCachedPublicDepartments, getCachedPublicStudents } from "@/app/lib/public-search-data";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -10,18 +10,11 @@ export async function GET(request: Request) {
   }
 
   if (type === "student") {
-    const students = await prisma.intern.findMany({
-      where: {
-        user: { isActive: true },
-        OR: [
-          { name: { contains: query, mode: "insensitive" } },
-          { registrationNo: { contains: query, mode: "insensitive" } },
-        ],
-      },
-      select: { id: true, name: true, registrationNo: true, region: true },
-      orderBy: [{ name: "asc" }, { registrationNo: "asc" }],
-      take: 8,
-    });
+    const normalizedQuery = query.toLocaleLowerCase();
+    const students = (await getCachedPublicStudents())
+      .filter((student) => student.name.toLocaleLowerCase().includes(normalizedQuery)
+        || student.registrationNo?.toLocaleLowerCase().includes(normalizedQuery))
+      .slice(0, 8);
     return NextResponse.json(students.map((student) => ({
       id: student.id,
       name: student.name,
@@ -29,12 +22,10 @@ export async function GET(request: Request) {
     })), { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" } });
   }
 
-  const departments = await prisma.department.findMany({
-    where: { name: { contains: query, mode: "insensitive" } },
-    select: { id: true, name: true, _count: { select: { subunits: true } } },
-    orderBy: { name: "asc" },
-    take: 8,
-  });
+  const normalizedQuery = query.toLocaleLowerCase();
+  const departments = (await getCachedPublicDepartments())
+    .filter((department) => department.name.toLocaleLowerCase().includes(normalizedQuery))
+    .slice(0, 8);
   return NextResponse.json(departments.map((department) => ({
     id: department.id,
     name: department.name,
