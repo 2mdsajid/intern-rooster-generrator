@@ -1,17 +1,18 @@
 // app/page.tsx
 
 import PublicScheduleSearch from "./components/PublicScheduleSearch";
+import PublicHomeShell from "./components/PublicHomeShell";
 
 export default function HomePage() {
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#f7f9fc] px-4 pb-20 text-slate-900 sm:px-6 lg:px-8">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_5%,rgba(59,130,246,0.15),transparent_32%),radial-gradient(circle_at_85%_18%,rgba(99,102,241,0.13),transparent_30%),radial-gradient(circle_at_50%_85%,rgba(14,165,233,0.08),transparent_35%),linear-gradient(180deg,#f8faff_0%,#f5f8fc_48%,#f7f9fc_100%)]" />
-      <div className="relative mx-auto max-w-6xl">
-        <section className="pb-8 pt-12 sm:pb-10 sm:pt-20">
-          <h1 className="max-w-3xl text-4xl font-semibold tracking-[-0.04em] text-slate-950 sm:text-6xl">Find a student or department</h1>
+    <PublicHomeShell><main className="min-h-[calc(100vh-3.5rem)] px-4 pb-16 sm:px-7 lg:px-10">
+      <div className="mx-auto max-w-5xl">
+        <section className="pb-5 pt-8 sm:pt-10">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Find an intern schedule</h1>
+          <p className="mt-1 text-sm text-slate-500">Search by student or browse departments.</p>
         </section>
         <PublicScheduleSearch />
       </div>
-    </main>
+    </main></PublicHomeShell>
   );
 }

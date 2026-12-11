@@ -78,7 +78,7 @@ export default function RotationCalendar({ duties, initialDate, showNavigation =
   }
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-white/80 bg-white/90 shadow-[0_20px_60px_-30px_rgba(15,23,42,0.35)] backdrop-blur-xl">
+    <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <div className="flex flex-col gap-4 border-b border-slate-200/80 px-5 py-5 sm:flex-row sm:items-center sm:justify-between md:px-7">
         <div className="flex items-center gap-3">
           <span className="rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 p-3 text-blue-700 ring-1 ring-blue-100"><CalendarDays size={22} /></span>

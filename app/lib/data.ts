@@ -52,28 +52,22 @@ export const SCHEDULE_DATA = {
           }
         ]
       },
-      {
-        name: "OBG",
-        duration_months: 3,
-        duration_weeks: 13,
-        subdepartments: [
-          {
-            name: "OBG OPD",
-            weeks: 5,
-            divisions: ["obg_opd1", "obg_opd2", "obg_opd3", "obg_opd4", "obg_opd5"]
-          },
-          {
-            name: "OBG Ward",
-            weeks: 5,
-            divisions: ["obg_ward1", "obg_ward2", "obg_ward3", "obg_ward4", "obg_ward5"]
-          },
-          {
-            name: "Family Planning",
-            weeks: 3,
-            divisions: ["family_plan1", "family_plan2", "family_plan3"]
-          }
-        ]
-      },
+     {
+  name: "OBG",
+  duration_months: 3,
+  duration_weeks: 13,
+  subdepartments: [
+    {
+      name: "OBG",
+      weeks: 13,
+      divisions: [
+        "obg1", "obg2", "obg3", "obg4", "obg5",
+        "obg6", "obg7", "obg8", "obg9", "obg10",
+        "obg11", "obg12", "obg13"
+      ]
+    }
+  ]
+},
       {
         name: "ALLIED",
         duration_months: 3,
@@ -159,34 +153,28 @@ export const SCHEDULE_DATA = {
             divisions: ["ortho1", "ortho2"]
           },
           {
-            name: "Forensic Med / Lab",
+            name: "Forensic Med",
             weeks: 2,
             divisions: ["fm1", "fm2"]
           }
         ]
       },
       {
-        name: "OBG",
-        duration_months: 3,
-        duration_weeks: 13,
-        subdepartments: [
-          {
-            name: "OBG OPD",
-            weeks: 5,
-            divisions: ["obg_opd1", "obg_opd2", "obg_opd3", "obg_opd4", "obg_opd5"]
-          },
-          {
-            name: "OBG Ward",
-            weeks: 5,
-            divisions: ["obg_ward1", "obg_ward2", "obg_ward3", "obg_ward4", "obg_ward5"]
-          },
-          {
-            name: "Family Planning",
-            weeks: 3,
-            divisions: ["family_plan1", "family_plan2", "family_plan3"]
-          }
-        ]
-      },
+  name: "OBG",
+  duration_months: 3,
+  duration_weeks: 13,
+  subdepartments: [
+    {
+      name: "OBG",
+      weeks: 13,
+      divisions: [
+        "obg1", "obg2", "obg3", "obg4", "obg5",
+        "obg6", "obg7", "obg8", "obg9", "obg10",
+        "obg11", "obg12", "obg13"
+      ]
+    }
+  ]
+},
       {
         name: "ALLIED",
         duration_months: 3,
@@ -337,36 +325,46 @@ export const SCHEDULE_DATA = {
   }
 };
 
-
 // ==========================================
 // NEPALI PRIORITY
 // ==========================================
 
 export const NEPALI_PRIORITY = {
   MEDICINE_PRIORITY: [
-    "med1", "med2", "med3", "med4", "med5",
-    "med6", "med7", "med8", "med9", "med10",
-    "med11", "onco1", "onco2"
+    // First half
+    "med1", "med2", "med3", "med4", "med5", "med6",
+    "onco1",
+
+    // Second half
+    "med7", "med8", "med9", "med10", "med11",
+    "onco2"
   ],
 
   SURGERY_PRIORITY: [
-    "sur1", "sur2", "sur3", "sur4", "sur5",
-    "sur6", "sur7", "neuro1", "anesthesia1",
-    "ortho1", "ortho2", "fm1", "fm2"
+    // First half
+    "sur1", "sur2", "sur3", "sur4",
+    "neuro1", "anesthesia1", "ortho1", "fm1",
+
+    // Second half
+    "sur5", "sur6", "sur7",
+    "ortho2", "fm2"
   ],
 
   OBG_PRIORITY: [
-    "obg_opd1", "obg_opd2", "obg_opd3",
-    "obg_opd4", "obg_opd5",
-    "obg_ward1", "obg_ward2", "obg_ward3",
-    "obg_ward4", "obg_ward5",
-    "family_plan1", "family_plan2", "family_plan3"
+    "obg1", "obg2", "obg3", "obg4", "obg5",
+    "obg6", "obg7", "obg8", "obg9", "obg10",
+    "obg11", "obg12", "obg13"
   ],
 
   ALLIED_PRIORITY: [
-    "pedia1", "pedia2", "pedia3", "pedia4",
-    "er1", "er2", "er3", "derma1",
-    "ent1", "ent2", "ophtha1", "psych1", "ophtha2"
+    // First half
+    "pedia1", "pedia2",
+    "er1", "er2",
+    "derma1", "ent1", "ophtha1", "psych1",
+
+    // Second half
+    "pedia3", "pedia4",
+    "er3", "ent2", "ophtha2"
   ]
 };
 
@@ -377,29 +375,40 @@ export const NEPALI_PRIORITY = {
 
 export const INDIAN_PRIORITY = {
   MEDICINE_PRIORITY: [
-    "med1", "med2", "med3", "med4", "med5",
-    "med6", "med7", "med8", "med9", "med10",
-    "med11", "onco1", "onco2"
+    // First half
+    "med1", "med2", "med3", "med4", "med5", "med6",
+    "onco1",
+
+    // Second half
+    "med7", "med8", "med9", "med10", "med11",
+    "onco2"
   ],
 
   SURGERY_PRIORITY: [
-    "sur1", "sur2", "sur3", "sur4", "sur5",
-    "sur6", "sur7", "neuro1", "anesthesia1",
-    "ortho1", "ortho2", "fm1", "fm2"
+    // First half
+    "sur1", "sur2", "sur3", "sur4",
+    "neuro1", "anesthesia1", "ortho1", "fm1",
+
+    // Second half
+    "sur5", "sur6", "sur7",
+    "ortho2", "fm2"
   ],
 
   OBG_PRIORITY: [
-    "obg_opd1", "obg_opd2", "obg_opd3",
-    "obg_opd4", "obg_opd5",
-    "obg_ward1", "obg_ward2", "obg_ward3",
-    "obg_ward4", "obg_ward5",
-    "family_plan1", "family_plan2", "family_plan3"
+    "obg1", "obg2", "obg3", "obg4", "obg5",
+    "obg6", "obg7", "obg8", "obg9", "obg10",
+    "obg11", "obg12", "obg13"
   ],
 
   ALLIED_PRIORITY: [
-    "pedia1", "pedia2", "pedia3", "pedia4",
-    "er1", "er2", "ent1", "ophtha1", "psych1",
-    "commed1", "commed2", "commed3", "commed4"
+    // First half
+    "pedia1", "pedia2",
+    "er1", "ent1", "ophtha1", "psych1",
+    "commed1", "commed2",
+
+    // Second half
+    "pedia3", "pedia4",
+    "er2", "commed3", "commed4"
   ]
 };
 
@@ -410,22 +419,38 @@ export const INDIAN_PRIORITY = {
 
 export const SAARC_PRIORITY = {
   MEDICINE_PRIORITY: [
-    "ccu1", "ccu2", "ccu3",
-    "med1", "med2", "med3", "med4", "med5",
-    "med_icu1", "med_icu2", "med_icu3", "med_icu4",
-    "pedia1", "pedia2", "pedia3", "pedia4",
-    "psych1", "psych2", "psych3", "psych4",
-    "derma1", "derma2",
-    "er1", "er2", "fm1", "fm2"
+    // First half
+    "ccu1", "ccu2",
+    "med1", "med2", "med3",
+    "med_icu1", "med_icu2",
+    "pedia1", "pedia2",
+    "psych1", "psych2",
+    "derma1", "er1", "fm1",
+
+    // Second half
+    "ccu3",
+    "med4", "med5",
+    "med_icu3", "med_icu4",
+    "pedia3", "pedia4",
+    "psych3", "psych4",
+    "derma2", "er2", "fm2"
   ],
 
   SURGERY_PRIORITY: [
-    "gs1", "gs2", "gs3", "gs4", "uro1", "onco1",
-    "ent1", "ent2", "ophtha1", "ophtha2",
-    "anesthesia1", "anesthesia2", "neuro1", "neuro2",
+    // First half
+    "gs1", "gs2",
+    "uro1", "onco1",
+    "ent1", "ophtha1",
+    "anesthesia1", "neuro1",
     "obg1", "obg2", "obg3", "obg4",
+    "ortho1", "commed1",
+
+    // Second half
+    "gs3", "gs4",
+    "ent2", "ophtha2",
+    "anesthesia2", "neuro2",
     "obg5", "obg6", "obg7", "obg8",
-    "ortho1", "ortho2", "commed1", "commed2"
+    "ortho2", "commed2"
   ]
 };
 

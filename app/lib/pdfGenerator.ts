@@ -11,7 +11,7 @@ const ACCENTS: [number, number, number][] = [
   [217, 119, 6],
 ];
 
-export function exportSchedulesToPdf(schedules: AllSchedules, departmentData: DepartmentData, filename = "Internship_Schedule.pdf") {
+export function exportSchedulesToPdf(schedules: AllSchedules, departmentData: DepartmentData, filename = "Internship_Schedule.pdf", periodLabel?: string) {
   const document = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3" });
   let hasPage = false;
 
@@ -32,7 +32,7 @@ export function exportSchedulesToPdf(schedules: AllSchedules, departmentData: De
       document.text(department, 19, 22);
       document.setFont("helvetica", "normal");
       document.setFontSize(9);
-      document.text(block.label, 19, 29);
+      document.text(periodLabel ?? block.label, 19, 29);
 
       const body = Object.entries(block.schedule).map(([weekRange, weekSchedule], weekIndex) => [
         weekIndex + 1,
@@ -75,11 +75,13 @@ export function exportSubdepartmentScheduleToPdf({
   subdepartment,
   divisions,
   schedule,
+  periodLabel,
 }: {
   department: string;
   subdepartment: string;
   divisions: string[];
   schedule: AllSchedules[string];
+  periodLabel?: string;
 }) {
   const document = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const chronologicalPostings = Object.entries(schedule)
@@ -108,7 +110,7 @@ export function exportSubdepartmentScheduleToPdf({
   document.text(subdepartment, 18, 22);
   document.setFont("helvetica", "normal");
   document.setFontSize(9);
-  document.text(`${department} · Full-year student posting list`, 18, 29);
+  document.text(`${department} · ${periodLabel ?? "Full-year student posting list"}`, 18, 29);
 
   autoTable(document, {
     startY: 41,
@@ -136,7 +138,69 @@ export function exportSubdepartmentScheduleToPdf({
   }
 
   const safeName = subdepartment.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "");
-  document.save(`${safeName || "Subdepartment"}_Full_Year.pdf`);
+  const periodSuffix = periodLabel ? periodLabel.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "") : "Full_Year";
+  document.save(`${safeName || "Subdepartment"}_${periodSuffix}.pdf`);
+}
+
+type PublicStudentPdfDuty = {
+  startDate: string;
+  endDate: string;
+  subunit: { name: string; department: { name: string } };
+};
+
+export function exportPublicStudentScheduleToPdf(student: { name: string; registrationNo: string | null; region: string | null; duties: PublicStudentPdfDuty[] }) {
+  const document = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  document.setFillColor(30, 41, 59);
+  document.roundedRect(12, 11, 186, 24, 4, 4, "F");
+  document.setTextColor(255, 255, 255);
+  document.setFont("helvetica", "bold");
+  document.setFontSize(16);
+  document.text(student.name, 18, 21);
+  document.setFont("helvetica", "normal");
+  document.setFontSize(9);
+  document.text([student.registrationNo, student.region].filter(Boolean).join(" · ") || "Student rotation schedule", 18, 29);
+  const duties = [...student.duties].sort((left, right) => Date.parse(left.startDate) - Date.parse(right.startDate));
+  autoTable(document, {
+    startY: 41,
+    head: [["Week", "Date range", "Department", "Unit"]],
+    body: duties.map((duty, index) => [index + 1, `${formatPdfDate(duty.startDate)} – ${formatPdfDate(duty.endDate)}`, duty.subunit.department.name, duty.subunit.name]),
+    theme: "grid",
+    margin: { left: 12, right: 12, bottom: 15 },
+    styles: { font: "helvetica", fontSize: 8.5, cellPadding: 2.3, valign: "top", lineColor: [220, 226, 235], lineWidth: 0.2, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255], fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: { 0: { cellWidth: 14, halign: "center" }, 1: { cellWidth: 46 }, 2: { cellWidth: 55 }, 3: { cellWidth: 71 } },
+  });
+  addPortraitFooters(document);
+  const safeName = student.name.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "");
+  document.save(`${safeName || "Student"}_Schedule.pdf`);
+}
+
+export function exportPublicSubdepartmentRosterToPdf({ department, subdepartment, duties }: { department: string; subdepartment: string; duties: Array<{ startDate: string; endDate: string; intern: { id: number; name: string; registrationNo: string | null } }> }) {
+  const schedule: AllSchedules[string] = {};
+  for (const duty of duties) {
+    const weekRange = `${formatPdfDate(duty.startDate)} to ${formatPdfDate(duty.endDate)}`;
+    const students = schedule[weekRange]?.students ?? [];
+    const member = duty.intern.registrationNo ? `${duty.intern.registrationNo}::${duty.intern.name}` : duty.intern.name;
+    if (!students.includes(member)) students.push(member);
+    schedule[weekRange] = { students };
+  }
+  exportSubdepartmentScheduleToPdf({ department, subdepartment, divisions: ["students"], schedule });
+}
+
+function formatPdfDate(value: string) {
+  return new Date(value).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function addPortraitFooters(document: jsPDF) {
+  const pageCount = document.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    document.setPage(page);
+    document.setFontSize(8);
+    document.setTextColor(100, 116, 139);
+    document.text("Manipal Intern Roster", 12, 291);
+    document.text(`Page ${page} of ${pageCount}`, 198, 291, { align: "right" });
+  }
 }
 
 export type PdfGroupStudent = {

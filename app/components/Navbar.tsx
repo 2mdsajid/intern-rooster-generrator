@@ -4,12 +4,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import BrandMark from './BrandMark';
 
 export default function Navbar() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
 
-  if (pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/student') || pathname === '/login' || pathname === '/setup' || pathname === '/change-password') {
+  if (pathname === '/' || pathname === '/about' || pathname.startsWith('/admin') || pathname.startsWith('/student') || pathname === '/login' || pathname === '/setup' || pathname === '/change-password') {
     return null;
   }
 
@@ -30,8 +31,8 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           {/* Left side: Title */}
           <div className="flex-shrink-0">
-            <Link href="/" className="text-xl font-bold text-slate-800" onClick={() => setIsOpen(false)}>
-              Manipal Intern Roster
+            <Link href="/" className="flex items-center gap-2 text-lg font-bold text-slate-800" onClick={() => setIsOpen(false)}>
+              <BrandMark size={28} />Manipal Interns
             </Link>
           </div>
 
@@ -41,14 +42,8 @@ export default function Navbar() {
               <Link href="/" className={navLinkClasses('/')}>
                 Home
               </Link>
-              <Link href="/admin" className={navLinkClasses('/admin')}>
-                Admin
-              </Link>
               <Link href="/about" className={navLinkClasses('/about')}>
                 About
-              </Link>
-              <Link href="/login" className={navLinkClasses('/login')}>
-                Login
               </Link>
             </div>
           </div>
@@ -84,14 +79,8 @@ export default function Navbar() {
             <Link href="/" className={navLinkClasses('/')} onClick={() => setIsOpen(false)}>
               Home
             </Link>
-            <Link href="/admin" className={navLinkClasses('/admin')} onClick={() => setIsOpen(false)}>
-              Admin
-            </Link>
             <Link href="/about" className={navLinkClasses('/about')} onClick={() => setIsOpen(false)}>
               About
-            </Link>
-            <Link href="/login" className={navLinkClasses('/login')} onClick={() => setIsOpen(false)}>
-              Login
             </Link>
           </div>
         </div>

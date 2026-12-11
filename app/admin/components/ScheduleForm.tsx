@@ -85,6 +85,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [groupSaveMessage, setGroupSaveMessage] = useState("");
+  const [groupSaveSucceeded, setGroupSaveSucceeded] = useState<boolean | null>(null);
   const [savingGroups, setSavingGroups] = useState(false);
   const [downloadingGroups, setDownloadingGroups] = useState(false);
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
@@ -195,11 +196,13 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
   async function saveGroupArrangement() {
     setSavingGroups(true);
     setGroupSaveMessage("");
+    setGroupSaveSucceeded(null);
     try {
       const result = editingAssigned
         ? await saveRegionalGroupArrangement(region, groups.map((group) => group.map((student) => student.id)))
         : await saveUnassignedGroupArrangement(region, groups.map((group) => group.map((student) => student.id)), unassignedStudents.map((student) => student.id));
       setGroupSaveMessage(result.message);
+      setGroupSaveSucceeded(result.success);
       if (result.success) {
         if (editingAssigned) {
           setSavedGroups(groups.map((group) => [...group]));
@@ -212,6 +215,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
       }
     } catch {
       setGroupSaveMessage("The group arrangement could not be saved.");
+      setGroupSaveSucceeded(false);
     } finally {
       setSavingGroups(false);
     }
@@ -288,7 +292,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
           <button type="button" disabled={savingGroups} onClick={() => void saveGroupArrangement()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:bg-slate-400">{savingGroups ? "Saving arrangement..." : editingAssigned ? "Save group arrangement" : "Save unassigned arrangement"}</button>
           {hasSchedule && <button type="button" onClick={editingAssigned ? showNewStudents : showAssignedStudents} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{editingAssigned ? "Back to new students" : "Manage saved group arrangement"}</button>}
         </div>
-        {groupSaveMessage && <p className="rounded-lg bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700">{groupSaveMessage}</p>}
+        {groupSaveMessage && <p className={`rounded-lg px-4 py-3 text-sm font-medium ${groupSaveSucceeded ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{groupSaveMessage}</p>}
         <GroupAssignmentBoard groups={groups} setGroups={setGroups} unassignedStudents={unassignedStudents} setUnassignedStudents={setUnassignedStudents} departments={departments} />
       </section>
     )}

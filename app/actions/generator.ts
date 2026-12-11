@@ -3,9 +3,25 @@
 import { requireRole } from "@/app/lib/auth";
 import prisma from "@/app/lib/prisma";
 import { revalidateTag } from "next/cache";
+import { Prisma } from "@prisma/client";
 
 const REGIONS = ["NEPALI", "INDIAN", "SAARC"] as const;
 export type GeneratorRegion = (typeof REGIONS)[number];
+
+type ArrangementRow = { id: number; tag: string; position: number };
+
+async function updateInternArrangement(tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], rows: ArrangementRow[]) {
+  if (!rows.length) return;
+  const values = rows.map((row) => Prisma.sql`(${row.id}, ${row.tag}, ${row.position})`);
+  await tx.$executeRaw(Prisma.sql`
+    UPDATE "Intern" AS intern
+    SET
+      "rosterGroupTag" = arrangement.tag::text,
+      "rosterOrder" = arrangement.position::integer
+    FROM (VALUES ${Prisma.join(values)}) AS arrangement(id, tag, position)
+    WHERE intern.id = arrangement.id::integer
+  `);
+}
 
 export async function loadRegionalStudents(region: GeneratorRegion) {
   await requireRole("ADMIN");
@@ -66,14 +82,11 @@ export async function saveRegionalGroupArrangement(region: GeneratorRegion, grou
 
   await prisma.$transaction(async (tx) => {
     await tx.scheduleBatch.update({ where: { id: batch.id }, data: { groups: groupStudentIds, lockedAt: new Date() } });
-    for (const [groupIndex, studentIds] of groupStudentIds.entries()) {
-      for (const [rosterOrder, id] of studentIds.entries()) {
-        await tx.intern.update({
-          where: { id },
-          data: { rosterGroupTag: `COHORT-${String.fromCharCode(65 + groupIndex)}`, rosterOrder },
-        });
-      }
-    }
+    await updateInternArrangement(tx, groupStudentIds.flatMap((studentIds, groupIndex) => studentIds.map((id, position) => ({
+      id,
+      tag: `COHORT-${String.fromCharCode(65 + groupIndex)}`,
+      position,
+    }))));
   });
   revalidateTag("cms-schedules");
   revalidateTag("cms-students");
@@ -104,19 +117,15 @@ export async function saveUnassignedGroupArrangement(region: GeneratorRegion, gr
     return { success: false, message: "The unassigned student list changed. Reload before saving the arrangement." };
   }
 
-  await prisma.$transaction(async (tx) => {
-    for (const [groupIndex, studentIds] of groupStudentIds.entries()) {
-      for (const [rosterOrder, id] of studentIds.entries()) {
-        await tx.intern.update({
-          where: { id },
-          data: { rosterGroupTag: `COHORT-${String.fromCharCode(65 + groupIndex)}`, rosterOrder },
-        });
-      }
-    }
-    for (const [rosterOrder, id] of unassignedStudentIds.entries()) {
-      await tx.intern.update({ where: { id }, data: { rosterGroupTag: "UNASSIGNED", rosterOrder } });
-    }
-  });
+  const arrangementRows = [
+    ...groupStudentIds.flatMap((studentIds, groupIndex) => studentIds.map((id, position) => ({
+      id,
+      tag: `COHORT-${String.fromCharCode(65 + groupIndex)}`,
+      position,
+    }))),
+    ...unassignedStudentIds.map((id, position) => ({ id, tag: "UNASSIGNED", position })),
+  ];
+  await prisma.$transaction((tx) => updateInternArrangement(tx, arrangementRows));
   revalidateTag("cms-students");
   return { success: true, message: "Unassigned student cohorts and order saved." };
 }
