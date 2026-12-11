@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadRegionalStudents, saveRegionalGroupArrangement, type GeneratorRegion } from "@/app/actions/generator";
+import { loadRegionalStudents, saveRegionalGroupArrangement, saveUnassignedGroupArrangement, type GeneratorRegion } from "@/app/actions/generator";
 import { ALL_PRIORITIES, SCHEDULE_DATA } from "@/app/lib/data";
 import { exportGroupsToPdf } from "@/app/lib/pdfGenerator";
 import { createRosterMember } from "@/app/lib/roster-member";
@@ -34,6 +34,11 @@ function createInitialGroups(students: GroupStudent[]): GroupStudent[][] {
   ]);
 
   const sortedStudents = [...students].sort((a, b) => {
+    if (a.rosterOrder !== null || b.rosterOrder !== null) {
+      if (a.rosterOrder === null) return 1;
+      if (b.rosterOrder === null) return -1;
+      if (a.rosterOrder !== b.rosterOrder) return a.rosterOrder - b.rosterOrder;
+    }
     if (!a.registrationNo && !b.registrationNo) return a.id - b.id;
     if (!a.registrationNo) return 1;
     if (!b.registrationNo) return -1;
@@ -81,6 +86,7 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
   const [error, setError] = useState("");
   const [groupSaveMessage, setGroupSaveMessage] = useState("");
   const [savingGroups, setSavingGroups] = useState(false);
+  const [downloadingGroups, setDownloadingGroups] = useState(false);
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [extraDays, setExtraDays] = useState<GeneratorFormData["extraDays"]>(0);
   const [newCohortStartDate, setNewCohortStartDate] = useState(new Date().toISOString().slice(0, 10));
@@ -109,24 +115,26 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
         balanced = createInitialGroups(result.students);
       }
       if (result.hasSchedule) {
-        const initialNewGroups = createInitialGroups(result.unassignedStudents);
+        const explicitlyUnassigned = result.unassignedStudents.filter((student) => student.rosterGroupTag?.trim().toUpperCase() === "UNASSIGNED");
+        const initialNewGroups = createInitialGroups(result.unassignedStudents.filter((student) => student.rosterGroupTag?.trim().toUpperCase() !== "UNASSIGNED"));
         const defaultPriorities = copyPriorities(countryKey);
         const storedPriorities = result.savedPriorities ?? defaultPriorities;
         setSavedGroups(balanced);
         setSavedUnassignedStudents([]);
         setNewStudentGroups(initialNewGroups);
-        setNewUnassignedStudents([]);
+        setNewUnassignedStudents(explicitlyUnassigned);
         setSavedSchedulePriorities(storedPriorities);
         setNewCohortPriorities(defaultPriorities);
         setEditablePriorities(defaultPriorities);
         setGroups(initialNewGroups);
-        setUnassignedStudents([]);
+        setUnassignedStudents(explicitlyUnassigned);
         const freshStartDate = new Date().toISOString().slice(0, 10);
         setNewCohortStartDate(freshStartDate);
         setStartDate(freshStartDate);
       } else {
-        setGroups(balanced);
-        setUnassignedStudents([]);
+        const explicitlyUnassigned = result.students.filter((student) => student.rosterGroupTag?.trim().toUpperCase() === "UNASSIGNED");
+        setGroups(createInitialGroups(result.students.filter((student) => student.rosterGroupTag?.trim().toUpperCase() !== "UNASSIGNED")));
+        setUnassignedStudents(explicitlyUnassigned);
       }
       setHasSchedule(result.hasSchedule);
       setEditingAssigned(false);
@@ -188,16 +196,35 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
     setSavingGroups(true);
     setGroupSaveMessage("");
     try {
-      const result = await saveRegionalGroupArrangement(region, groups.map((group) => group.map((student) => student.id)));
+      const result = editingAssigned
+        ? await saveRegionalGroupArrangement(region, groups.map((group) => group.map((student) => student.id)))
+        : await saveUnassignedGroupArrangement(region, groups.map((group) => group.map((student) => student.id)), unassignedStudents.map((student) => student.id));
       setGroupSaveMessage(result.message);
       if (result.success) {
-        setSavedGroups(groups.map((group) => [...group]));
+        if (editingAssigned) {
+          setSavedGroups(groups.map((group) => [...group]));
+          setSavedUnassignedStudents([...unassignedStudents]);
+        } else {
+          setNewStudentGroups(groups.map((group) => [...group]));
+          setNewUnassignedStudents([...unassignedStudents]);
+        }
         setLastSavedAt(new Date().toISOString());
       }
     } catch {
       setGroupSaveMessage("The group arrangement could not be saved.");
     } finally {
       setSavingGroups(false);
+    }
+  }
+
+  async function downloadGroupsPdf() {
+    if (downloadingGroups || groups.flat().length === 0) return;
+    setDownloadingGroups(true);
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      exportGroupsToPdf({ region, groups, departments });
+    } finally {
+      setDownloadingGroups(false);
     }
   }
 
@@ -252,14 +279,14 @@ export default function ScheduleForm({ onSubmit, isLoading, refreshKey }: { onSu
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
-            disabled={groups.flat().length === 0}
-            onClick={() => exportGroupsToPdf({ region, groups, departments })}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={groups.flat().length === 0 || downloadingGroups}
+            onClick={() => void downloadGroupsPdf()}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-wait disabled:opacity-50"
           >
-            Download groups PDF
+            {downloadingGroups ? "Preparing groups PDF..." : "Download groups PDF"}
           </button>
-          {hasSchedule && editingAssigned && <button type="button" disabled={savingGroups} onClick={() => void saveGroupArrangement()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:bg-slate-400">{savingGroups ? "Saving arrangement..." : "Save group arrangement"}</button>}
-          {hasSchedule && <button type="button" onClick={editingAssigned ? showNewStudents : showAssignedStudents} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{editingAssigned ? "Back to new students" : "Edit assigned students"}</button>}
+          <button type="button" disabled={savingGroups} onClick={() => void saveGroupArrangement()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:bg-slate-400">{savingGroups ? "Saving arrangement..." : editingAssigned ? "Save group arrangement" : "Save unassigned arrangement"}</button>
+          {hasSchedule && <button type="button" onClick={editingAssigned ? showNewStudents : showAssignedStudents} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">{editingAssigned ? "Back to new students" : "Manage saved group arrangement"}</button>}
         </div>
         {groupSaveMessage && <p className="rounded-lg bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700">{groupSaveMessage}</p>}
         <GroupAssignmentBoard groups={groups} setGroups={setGroups} unassignedStudents={unassignedStudents} setUnassignedStudents={setUnassignedStudents} departments={departments} />

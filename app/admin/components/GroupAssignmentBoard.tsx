@@ -17,7 +17,7 @@ import {
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-export type GroupStudent = { id: number; name: string; registrationNo: string | null; rosterGroupTag: string | null };
+export type GroupStudent = { id: number; name: string; registrationNo: string | null; rosterGroupTag: string | null; rosterOrder: number | null };
 
 const collisionDetection: CollisionDetection = (args) => {
   const pointerCollisions = pointerWithin(args);

@@ -75,6 +75,7 @@ model Intern {
   phone           String?
   batch           String?
   rosterGroupTag  String?
+  rosterOrder     Int?
   curriculum      String?
   joiningDate     DateTime?
   expectedEndDate DateTime?

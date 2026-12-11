@@ -21,8 +21,8 @@ export async function loadRegionalStudents(region: GeneratorRegion) {
         region: { equals: region, mode: "insensitive" },
         user: { isActive: true },
       },
-      select: { id: true, name: true, registrationNo: true, rosterGroupTag: true },
-      orderBy: [{ rosterGroupTag: "asc" }, { name: "asc" }, { registrationNo: "asc" }],
+      select: { id: true, name: true, registrationNo: true, rosterGroupTag: true, rosterOrder: true },
+      orderBy: [{ rosterGroupTag: "asc" }, { rosterOrder: "asc" }, { name: "asc" }, { registrationNo: "asc" }],
     }),
   ]);
   const savedGroupIds = batch && Array.isArray(batch.groups)
@@ -64,7 +64,59 @@ export async function saveRegionalGroupArrangement(region: GeneratorRegion, grou
     return { success: false, message: "Group membership changed. Keep every assigned student in a group before saving." };
   }
 
-  await prisma.scheduleBatch.update({ where: { id: batch.id }, data: { groups: groupStudentIds, lockedAt: new Date() } });
+  await prisma.$transaction(async (tx) => {
+    await tx.scheduleBatch.update({ where: { id: batch.id }, data: { groups: groupStudentIds, lockedAt: new Date() } });
+    for (const [groupIndex, studentIds] of groupStudentIds.entries()) {
+      for (const [rosterOrder, id] of studentIds.entries()) {
+        await tx.intern.update({
+          where: { id },
+          data: { rosterGroupTag: `COHORT-${String.fromCharCode(65 + groupIndex)}`, rosterOrder },
+        });
+      }
+    }
+  });
   revalidateTag("cms-schedules");
+  revalidateTag("cms-students");
   return { success: true, message: "Group cohorts and student order saved." };
+}
+
+export async function saveUnassignedGroupArrangement(region: GeneratorRegion, groupStudentIds: number[][], unassignedStudentIds: number[]) {
+  await requireRole("ADMIN");
+  if (!REGIONS.includes(region) || groupStudentIds.length !== 4) return { success: false, message: "Invalid group arrangement." };
+
+  const arrangedIds = [...groupStudentIds.flat(), ...unassignedStudentIds];
+  if (arrangedIds.some((id) => !Number.isInteger(id)) || new Set(arrangedIds).size !== arrangedIds.length) {
+    return { success: false, message: "Each student must appear only once in the arrangement." };
+  }
+
+  const [batch, eligibleStudents] = await Promise.all([
+    prisma.scheduleBatch.findUnique({ where: { region }, select: { groups: true } }),
+    prisma.intern.findMany({
+      where: { region: { equals: region, mode: "insensitive" }, user: { isActive: true } },
+      select: { id: true },
+    }),
+  ]);
+  const assignedIds = new Set(batch && Array.isArray(batch.groups)
+    ? batch.groups.flatMap((group) => Array.isArray(group) ? group.filter((id): id is number => typeof id === "number") : [])
+    : []);
+  const eligibleIds = eligibleStudents.map((student) => student.id).filter((id) => !assignedIds.has(id));
+  if (eligibleIds.length !== arrangedIds.length || eligibleIds.some((id) => !arrangedIds.includes(id))) {
+    return { success: false, message: "The unassigned student list changed. Reload before saving the arrangement." };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const [groupIndex, studentIds] of groupStudentIds.entries()) {
+      for (const [rosterOrder, id] of studentIds.entries()) {
+        await tx.intern.update({
+          where: { id },
+          data: { rosterGroupTag: `COHORT-${String.fromCharCode(65 + groupIndex)}`, rosterOrder },
+        });
+      }
+    }
+    for (const [rosterOrder, id] of unassignedStudentIds.entries()) {
+      await tx.intern.update({ where: { id }, data: { rosterGroupTag: "UNASSIGNED", rosterOrder } });
+    }
+  });
+  revalidateTag("cms-students");
+  return { success: true, message: "Unassigned student cohorts and order saved." };
 }

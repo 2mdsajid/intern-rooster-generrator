@@ -82,10 +82,23 @@ export function exportSubdepartmentScheduleToPdf({
   schedule: AllSchedules[string];
 }) {
   const document = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-  const body = Object.entries(schedule).map(([weekRange, weekSchedule], weekIndex) => {
-    const students = divisions.flatMap((division) => weekSchedule[division] ?? []);
-    return [weekIndex + 1, weekRange, students.map(displayRosterMember).join("\n") || "—"];
-  });
+  const chronologicalPostings = Object.entries(schedule)
+    .map(([weekRange, weekSchedule]) => ({
+      weekRange,
+      students: divisions.flatMap((division) => weekSchedule[division] ?? []),
+    }))
+    .filter((posting) => posting.students.length > 0)
+    .sort((left, right) => {
+      const leftTime = Date.parse(left.weekRange.split(" to ")[0] ?? "");
+      const rightTime = Date.parse(right.weekRange.split(" to ")[0] ?? "");
+      return (Number.isNaN(leftTime) ? Number.MAX_SAFE_INTEGER : leftTime)
+        - (Number.isNaN(rightTime) ? Number.MAX_SAFE_INTEGER : rightTime);
+    });
+  const body = chronologicalPostings.map(({ weekRange, students }, weekIndex) => [
+    weekIndex + 1,
+    weekRange,
+    students.map(displayRosterMember).join("\n"),
+  ]);
 
   document.setFillColor(30, 41, 59);
   document.roundedRect(12, 11, 186, 24, 4, 4, "F");
