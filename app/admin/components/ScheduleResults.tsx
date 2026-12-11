@@ -3,7 +3,8 @@ import { useState, useEffect } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import ScheduleTable from "./ScheduleTable";
 import { exportSchedulesToExcel } from "../../lib/excelGenerator";
-import { exportSchedulesToPdf } from "../../lib/pdfGenerator";
+import { exportSchedulesToPdf, exportSubdepartmentScheduleToPdf } from "../../lib/pdfGenerator";
+import { SCHEDULE_DATA } from '@/app/lib/data';
 import type { AllSchedules, DepartmentData, CompleteSchedule } from '@/app/lib/types';
 import type { GeneratorRegion } from '@/app/actions/generator';
 import { parseScheduleCellId } from '@/app/lib/schedule-cell';
@@ -23,6 +24,9 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
   const [saveMessage, setSaveMessage] = useState('');
   const [editableSchedules, setEditableSchedules] = useState<AllSchedules>({});
   const [selectedDepartment, setSelectedDepartment] = useState('');
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfMode, setPdfMode] = useState<'composite' | 'individual'>('composite');
+  const [selectedSubdepartment, setSelectedSubdepartment] = useState('');
 
   useEffect(() => {
     // Deep copy to prevent state mutation issues
@@ -107,8 +111,28 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
     }
   };
 
+  const selectedDepartmentDefinition = saveContext
+    ? SCHEDULE_DATA[saveContext.countryKey as keyof typeof SCHEDULE_DATA].departments.find((department) => department.name === selectedDepartment)
+    : undefined;
+  const availableSubdepartments = selectedDepartmentDefinition?.subdepartments ?? [];
+
+  const openPdfDialog = () => {
+    setPdfMode('composite');
+    setSelectedSubdepartment(availableSubdepartments[0]?.name ?? '');
+    setPdfDialogOpen(true);
+  };
+
   const handlePdfDownload = () => {
-    if (hasData) exportSchedulesToPdf(editableSchedules, departmentData!);
+    if (!hasData) return;
+    if (pdfMode === 'composite') {
+      exportSchedulesToPdf(editableSchedules, departmentData!);
+    } else {
+      const definition = availableSubdepartments.find((item) => item.name === selectedSubdepartment);
+      const schedule = editableSchedules[selectedDepartment];
+      if (!definition || !schedule) return;
+      exportSubdepartmentScheduleToPdf({ department: selectedDepartment, subdepartment: definition.name, divisions: definition.divisions, schedule });
+    }
+    setPdfDialogOpen(false);
   };
 
   // Handler for the Save button
@@ -173,14 +197,15 @@ export default function ScheduleResults({ isLoading, schedules, departmentData, 
           >
             Download Excel
           </button>
-          <button onClick={handlePdfDownload} className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 font-bold text-white transition-colors hover:bg-slate-700">Download PDF</button>
         </div>
       </div>
 
       {saveMessage && <p className="text-center my-2 font-semibold text-purple-700">{saveMessage}</p>}
       <p className="mb-5 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-950"><strong>{saveContext?.saveMode === 'edit' ? 'Safe edit:' : saveContext?.saveMode === 'append' ? 'New cohort:' : 'Review before saving:'}</strong> {saveContext?.saveMode === 'edit' ? 'Only duties from tomorrow onward will change. Completed duty days and attendance exceptions remain in history.' : saveContext?.saveMode === 'append' ? 'This preview and its Excel export contain only the new students. Saving appends their duties without changing the existing roster.' : 'After the first save, group membership and future postings can still be updated safely.'}</p>
 
-      <section className="mb-7 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"><p className="px-2 pb-2 text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Filter by department</p><div className="flex flex-wrap gap-2">{departmentOrder.map((department) => <button key={department} type="button" onClick={() => setSelectedDepartment(department)} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${selectedDepartment === department ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'}`}>{department}</button>)}</div></section>
+      <section className="mb-7 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"><p className="px-2 pb-2 text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Filter by department</p><div className="flex flex-wrap gap-2">{departmentOrder.map((department) => <button key={department} type="button" onClick={() => setSelectedDepartment(department)} className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${selectedDepartment === department ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'}`}>{department}</button>)}</div><div className="mt-3 border-t border-slate-100 px-2 pt-3"><button type="button" onClick={openPdfDialog} className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-700">Download PDF</button></div></section>
+
+      {pdfDialogOpen && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" role="presentation" onMouseDown={() => setPdfDialogOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="pdf-dialog-title" onMouseDown={(event) => event.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><h2 id="pdf-dialog-title" className="text-xl font-bold text-slate-950">Download roster PDF</h2><p className="mt-1 text-sm text-slate-500">Choose the complete schedule or one {selectedDepartment} subdepartment.</p></div><button type="button" onClick={() => setPdfDialogOpen(false)} className="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100" aria-label="Close PDF dialog">×</button></div><div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1"><button type="button" onClick={() => setPdfMode('composite')} className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${pdfMode === 'composite' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}>Composite</button><button type="button" onClick={() => setPdfMode('individual')} className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${pdfMode === 'individual' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'}`}>Individual</button></div>{pdfMode === 'composite' ? <p className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Downloads the existing complete rotational schedule PDF for all departments.</p> : <div className="mt-5"><p className="mb-2 text-sm font-semibold text-slate-700">Select subdepartment</p><div className="space-y-2">{availableSubdepartments.map((item) => <label key={item.name} className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 ${selectedSubdepartment === item.name ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}><span><span className="block font-semibold text-slate-900">{item.name}</span><span className="text-xs text-slate-500">{item.divisions.join(', ')}</span></span><input type="radio" name="subdepartment" value={item.name} checked={selectedSubdepartment === item.name} onChange={() => setSelectedSubdepartment(item.name)} /></label>)}</div></div>}<div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setPdfDialogOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button><button type="button" onClick={handlePdfDownload} disabled={pdfMode === 'individual' && !selectedSubdepartment} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:bg-slate-400">Download PDF</button></div></section></div>}
 
       {departmentData && selectedDepartment && editableSchedules[selectedDepartment] && <div className="mb-12">
         <div className="mb-5"><h2 className="text-2xl font-semibold tracking-tight text-slate-950">{selectedDepartment}</h2><p className="mt-1 text-sm text-slate-500">The full year is divided into consecutive three-month blocks.</p></div>

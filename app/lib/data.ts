@@ -36,7 +36,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["gs1", "gs2", "gs3", "gs4"]
             },
             {
-              "name": "Urology",
+              "name": "Urosurgery",
               "weeks": 1,
               "divisions": ["uro1"]
             },
@@ -46,7 +46,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["neuro1"]
             },
             {
-              "name": "Oncology",
+              "name": "Oncosurgery",
               "weeks": 2,
               "divisions": ["onco1", "onco2"]
             },
@@ -61,7 +61,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["ortho1", "ortho2"]
             },
             {
-              "name": "Forensic Med / Lab",
+              "name": "Forensic Med",
               "weeks": 2,
               "divisions": ["fm1", "fm2"]
             }
@@ -173,7 +173,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["neuro1"]
             },
             {
-              "name": "Oncology",
+              "name": "Oncosurgery",
               "weeks": 1,
               "divisions": ["onco1"]
             },
@@ -188,7 +188,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["ortho1", "ortho2"]
             },
             {
-              "name": "Forensic Med / Lab",
+              "name": "Forensic Med",
               "weeks": 2,
               "divisions": ["fm1", "fm2"]
             }
@@ -303,7 +303,7 @@ export const SCHEDULE_DATA = {
               "divisions": ["er1", "er2"]
             },
             {
-              "name": "Forensic Med / Lab",
+              "name": "Forensic Med",
               "weeks": 2,
               "divisions": ["fm1", "fm2"]
             }

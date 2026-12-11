@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/app/lib/auth";
 import prisma from "@/app/lib/prisma";
+import { revalidateTag } from "next/cache";
 
 const REGIONS = ["NEPALI", "INDIAN", "SAARC"] as const;
 export type GeneratorRegion = (typeof REGIONS)[number];
@@ -43,4 +44,27 @@ export async function loadRegionalStudents(region: GeneratorRegion) {
     savedGroupIds,
     savedPriorities,
   };
+}
+
+export async function saveRegionalGroupArrangement(region: GeneratorRegion, groupStudentIds: number[][]) {
+  await requireRole("ADMIN");
+  if (!REGIONS.includes(region) || groupStudentIds.length !== 4) return { success: false, message: "Invalid group arrangement." };
+
+  const batch = await prisma.scheduleBatch.findUnique({ where: { region }, select: { id: true, groups: true } });
+  if (!batch) return { success: false, message: `${region} does not have a saved roster.` };
+
+  const nextIds = groupStudentIds.flat();
+  if (nextIds.some((id) => !Number.isInteger(id)) || new Set(nextIds).size !== nextIds.length) {
+    return { success: false, message: "Each student must appear in exactly one group." };
+  }
+  const savedIds = Array.isArray(batch.groups)
+    ? batch.groups.flatMap((group) => Array.isArray(group) ? group.filter((id): id is number => typeof id === "number") : [])
+    : [];
+  if (savedIds.length !== nextIds.length || savedIds.some((id) => !nextIds.includes(id))) {
+    return { success: false, message: "Group membership changed. Keep every assigned student in a group before saving." };
+  }
+
+  await prisma.scheduleBatch.update({ where: { id: batch.id }, data: { groups: groupStudentIds, lockedAt: new Date() } });
+  revalidateTag("cms-schedules");
+  return { success: true, message: "Group cohorts and student order saved." };
 }

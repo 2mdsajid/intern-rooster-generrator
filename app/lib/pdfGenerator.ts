@@ -70,6 +70,62 @@ export function exportSchedulesToPdf(schedules: AllSchedules, departmentData: De
   document.save(filename);
 }
 
+export function exportSubdepartmentScheduleToPdf({
+  department,
+  subdepartment,
+  divisions,
+  schedule,
+}: {
+  department: string;
+  subdepartment: string;
+  divisions: string[];
+  schedule: AllSchedules[string];
+}) {
+  const document = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const body = Object.entries(schedule).map(([weekRange, weekSchedule], weekIndex) => {
+    const students = divisions.flatMap((division) => weekSchedule[division] ?? []);
+    return [weekIndex + 1, weekRange, students.map(displayRosterMember).join("\n") || "—"];
+  });
+
+  document.setFillColor(30, 41, 59);
+  document.roundedRect(12, 11, 186, 24, 4, 4, "F");
+  document.setTextColor(255, 255, 255);
+  document.setFont("helvetica", "bold");
+  document.setFontSize(17);
+  document.text(subdepartment, 18, 22);
+  document.setFont("helvetica", "normal");
+  document.setFontSize(9);
+  document.text(`${department} · Full-year student posting list`, 18, 29);
+
+  autoTable(document, {
+    startY: 41,
+    head: [["Week", "Date range", "Students"]],
+    body,
+    theme: "grid",
+    margin: { left: 12, right: 12, bottom: 15 },
+    styles: { font: "helvetica", fontSize: 8.5, cellPadding: 2.4, overflow: "linebreak", valign: "top", lineColor: [220, 226, 235], lineWidth: 0.2, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255], fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: { 0: { cellWidth: 14, halign: "center" }, 1: { cellWidth: 42 }, 2: { cellWidth: 130 } },
+    didDrawPage: () => {
+      document.setFontSize(8);
+      document.setTextColor(100, 116, 139);
+      document.text("Manipal Intern Roster", 12, 291);
+    },
+  });
+
+  const pageCount = document.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    document.setPage(page);
+    document.setFontSize(8);
+    document.setTextColor(100, 116, 139);
+    document.text(`Page ${page} of ${pageCount}`, 198, 291, { align: "right" });
+  }
+
+  const safeName = subdepartment.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "");
+  document.save(`${safeName || "Subdepartment"}_Full_Year.pdf`);
+}
+
 export type PdfGroupStudent = {
   name: string;
   registrationNo: string | null;
