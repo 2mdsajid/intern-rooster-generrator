@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Clipboard, Download, FileJson } from "lucide-react";
+import { Clipboard, Copy, Download, FileJson } from "lucide-react";
 import { importStudentsJson } from "@/app/actions/students";
 import { initialBulkImportState } from "@/app/lib/action-state";
 import SubmitButton from "@/app/components/SubmitButton";
@@ -18,10 +18,39 @@ const example = `[
   }
 ]`;
 
+const aiFormattingPrompt = `Convert the student information I provide below into a valid JSON array for a bulk student import.
+
+Return only the JSON array. Do not include markdown fences, explanations, comments, or any text before or after the JSON.
+
+Use this exact structure for every student:
+{
+  "name": "Full name",
+  "email": "student@example.com",
+  "registrationNo": "MBBS-001",
+  "region": "NEPALI",
+  "phone": "+9779800000000",
+  "batch": "2026",
+  "curriculum": "",
+  "rosterGroupTag": "COHORT-A"
+}
+
+Rules:
+- name, email, registrationNo, and region are required for every student.
+- region must be NEPALI, INDIAN, or SAARC.
+- phone, batch, curriculum, and rosterGroupTag are optional; use an empty string when they are not provided.
+- Preserve names, email addresses, registration numbers, and phone numbers exactly as supplied.
+- Do not invent required information. If any required value is missing, use "MISSING" for that value so I can correct it before importing.
+- Keep students in the same order as the source information.
+- Use the same rosterGroupTag for students who should remain together in the initially generated roster group.
+
+Student information:
+[PASTE STUDENT INFORMATION HERE]`;
+
 export default function BulkStudentImport() {
   const [state, action] = useActionState(importStudentsJson, initialBulkImportState);
   const [json, setJson] = useState("");
   const [copyLabel, setCopyLabel] = useState("Copy credentials");
+  const [promptCopyLabel, setPromptCopyLabel] = useState("Copy AI formatting prompt");
 
   async function readFile(file?: File) {
     if (!file) return;
@@ -34,6 +63,12 @@ export default function BulkStudentImport() {
     await navigator.clipboard.writeText(credentialsJson);
     setCopyLabel("Copied");
     window.setTimeout(() => setCopyLabel("Copy credentials"), 1500);
+  }
+
+  async function copyFormattingPrompt() {
+    await navigator.clipboard.writeText(aiFormattingPrompt);
+    setPromptCopyLabel("Prompt copied");
+    window.setTimeout(() => setPromptCopyLabel("Copy AI formatting prompt"), 1500);
   }
 
   function downloadCredentials() {
@@ -54,6 +89,21 @@ export default function BulkStudentImport() {
           <h2 className="text-xl font-bold text-slate-900">Import students from JSON</h2>
           <p className="mt-1 text-sm text-slate-600">Import up to 500 accounts together. The whole import is rejected if any email or registration number is duplicated.</p>
         </div>
+      </div>
+
+      <div className="mt-5 flex flex-col gap-3 rounded-lg border border-violet-200 bg-violet-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold text-violet-950">Format student details with AI</p>
+          <p className="mt-1 text-xs text-violet-800">Copy this prompt, add your student information, and paste the AI&apos;s JSON response below.</p>
+        </div>
+        <button
+          type="button"
+          onClick={copyFormattingPrompt}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-violet-300 bg-white px-3 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-100"
+        >
+          <Copy size={16} />
+          {promptCopyLabel}
+        </button>
       </div>
 
       <form action={action} className="mt-5 space-y-4">

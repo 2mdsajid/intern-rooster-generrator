@@ -46,7 +46,7 @@ export const SCHEDULE_DATA = {
             divisions: ["ortho1", "ortho2"]
           },
           {
-            name: "Forensic Med / Lab",
+            name: "Forensic Med",
             weeks: 2,
             divisions: ["fm1", "fm2"]
           }
@@ -258,7 +258,7 @@ export const SCHEDULE_DATA = {
             divisions: ["er1", "er2"]
           },
           {
-            name: "Forensic Med / Lab",
+            name: "Forensic Med",
             weeks: 2,
             divisions: ["fm1", "fm2"]
           }
